@@ -152,7 +152,7 @@ pnpm dev --port 5274
 
 ### The local console says "Waking the demo gateway", then "Demo backend offline"
 
-In development, the console's Trial mode calls `/api/shadow/*` and `/api/demo/*` on its own origin, and Vite forwards both to `SHADOW_BACKEND`, by default `http://localhost:10000` (`bifrost-shadow/site/vite.config.ts:5-9`, `bifrost-shadow/site/vite.config.ts:18-21`). If nothing listens there, the status line shows "Waking the demo gateway" and then "Demo backend offline". The page shows "The demo backend is not answering yet." and keeps retrying (`bifrost-shadow/site/src/live/LiveApp.tsx:189-191`, `bifrost-shadow/site/src/live/LiveApp.tsx:238-242`).
+In development, the console's Trial mode calls `/api/shadow/*` and `/api/demo/*` on its own origin, and Vite forwards both to `SHADOW_BACKEND`, by default `http://localhost:10000` (`bifrost-shadow/site/vite.config.ts:5-9`, `bifrost-shadow/site/vite.config.ts:18-21`). If nothing listens there, the status line shows "Waking the demo gateway" and then "Demo backend offline". The page shows "The demo backend is not answering yet." and keeps retrying (`bifrost-shadow/site/src/live/LiveApp.tsx:187-189`, `bifrost-shadow/site/src/live/LiveApp.tsx:263-267`).
 
 Run the hosted image locally. Without an Anthropic key it plays every model with the mock and costs nothing (`bifrost-shadow/site/README.md:56-62`, `bifrost-shadow/deploy/entrypoint.sh:24-27`):
 
@@ -162,7 +162,7 @@ docker run --rm -p 10000:10000 -e BIFROST_SETUP_TOKEN=dev relayproof-demo
 cd bifrost-shadow/site && pnpm dev
 ```
 
-Do not point `SHADOW_BACKEND` at the hosted demo. It calls real models (`bifrost-shadow/site/README.md:58`), and every console call there starts paid background traffic (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:350`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:732-734`). Another option is a `dev.sh` gateway and the console's Sign in mode with `http://localhost:8080` and its setup token.
+Do not point `SHADOW_BACKEND` at the hosted demo. It calls real models (`bifrost-shadow/site/README.md:58`), and every console call there starts paid background traffic (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:356`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:766-768`). Another option is a `dev.sh` gateway and the console's Sign in mode with `http://localhost:8080` and its setup token.
 
 ### Sign in: "Could not reach ... that its config lists ... in client.allowed_origins"
 
@@ -178,7 +178,7 @@ On the hosted page, a gateway on `localhost` can also be blocked by the browser 
 
 ### Sign in: "This page is served over https, so the browser blocks calls to a plain-http gateway. Use https, or localhost."
 
-The hosted console is served over https. The form refuses a plain `http://` gateway unless it is `localhost`, `127.*` or `[::1]`, because the browser would block the call as mixed content (`bifrost-shadow/site/src/live/Connect.tsx:54-58`). An address typed without a scheme gets `https://` unless it is local (`bifrost-shadow/site/src/live/backend.ts:125-131`). Put the gateway behind https, or run the console locally over http (`pnpm dev` in `bifrost-shadow/site`, then open `http://localhost:5273/live`), where the check does not apply.
+The hosted console is served over https. The form refuses a plain `http://` gateway unless it is `localhost`, `127.*` or `[::1]`, because the browser would block the call as mixed content (`bifrost-shadow/site/src/live/Connect.tsx:54-58`). An address typed without a scheme gets `https://` unless it is local (`bifrost-shadow/site/src/live/backend.ts:128-134`). Put the gateway behind https, or run the console locally over http (`pnpm dev` in `bifrost-shadow/site`, then open `http://localhost:5273/live`), where the check does not apply.
 
 ### Sign in: "The gateway refused that setup token." or "...that username and password."
 
@@ -233,11 +233,11 @@ The entrypoint requires `BIFROST_SETUP_TOKEN` (`bifrost-shadow/deploy/entrypoint
 
 ### The hosted demo's daily request cap runs out early
 
-In Claude mode the front door may send 400 requests per UTC day, with one background request every 15 seconds while someone has the console open (`bifrost-shadow/deploy/entrypoint.sh:40-42`). These defaults apply only when the variables are unset. A leftover `TRAFFIC_EVERY=1s` in Render's environment once threatened to spend the cap in minutes (`bifrost-shadow/TESTING.md:52`). Check the service's environment variables against `render.yaml:25-48` and remove any you did not mean to set. Once the cap is reached, bursts and questions answer 429 "the demo's daily request cap is reached; it resets at midnight UTC" (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:700`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:837`).
+In Claude mode the front door may send 400 requests per UTC day, with one background request every 15 seconds while someone has the console open (`bifrost-shadow/deploy/entrypoint.sh:40-42`). These defaults apply only when the variables are unset. A leftover `TRAFFIC_EVERY=1s` in Render's environment once threatened to spend the cap in minutes (`bifrost-shadow/TESTING.md:52`). Check the service's environment variables against `render.yaml:25-48` and remove any you did not mean to set. Once the cap is reached, bursts and questions answer 429 "the demo's daily request cap is reached; it resets at midnight UTC" (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:734`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:871`).
 
 ### The hosted console answers 429 to a visitor
 
-The front door limits each client address to 30 POSTs a minute ("too many changes from this address; wait a minute") and 20 questions an hour ("this address has asked 20 questions in the last hour; try again later"). It also runs one burst at a time ("a burst is already running; try again when it finishes") (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:105`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:116`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:694`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:833`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:1029`). Wait, or test against a local image instead.
+The front door limits each client address to 30 POSTs a minute ("too many changes from this address; wait a minute") and 20 questions an hour ("this address has asked 20 questions in the last hour; try again later"). It also runs one burst at a time ("a burst is already running; try again when it finishes") (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:108`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:119`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:728`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:867`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:1063`). Wait, or test against a local image instead.
 
 ### A change to the site did not redeploy the backend, or the other way round
 

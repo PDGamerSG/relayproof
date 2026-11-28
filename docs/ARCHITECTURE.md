@@ -38,7 +38,7 @@ flowchart LR
   gateway -. "mock mode" .-> mock
 ```
 
-Sources: `bifrost-shadow/deploy/entrypoint.sh:24`, `bifrost-shadow/deploy/entrypoint.sh:52`, `bifrost-shadow/deploy/entrypoint.sh:66`, `bifrost-shadow/deploy/entrypoint.sh:70`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:304`, `bifrost-shadow/transports/bifrost-http/handlers/shadow.go:57`, `bifrost-shadow/plugins/shadow/main.go:363`, `bifrost-shadow/plugins/shadow/worker.go:50`.
+Sources: `bifrost-shadow/deploy/entrypoint.sh:24`, `bifrost-shadow/deploy/entrypoint.sh:52`, `bifrost-shadow/deploy/entrypoint.sh:66`, `bifrost-shadow/deploy/entrypoint.sh:70`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:309`, `bifrost-shadow/transports/bifrost-http/handlers/shadow.go:57`, `bifrost-shadow/plugins/shadow/main.go:363`, `bifrost-shadow/plugins/shadow/worker.go:50`.
 
 - **The plugin** (`bifrost-shadow/plugins/shadow/`, Go): samples chat completions in `PreLLMHook` (`main.go:363`), collects the primary answer and queues one job per candidate in `PostLLMHook` (`main.go:459`), replays and scores each job in a worker (`worker.go:50`), keeps records and scorecards (`store.go`), tracks daily spend (`ledger.go`), and runs the canary guard and ramp (`rollout.go`).
 - **The shadow API** (`bifrost-shadow/transports/bifrost-http/handlers/shadow.go`, `shadow_rollout.go`): nine routes under `/api/shadow/` (`shadow.go:57` to `shadow.go:65`) for the summary, records, export, the canary rule, promotion, rollback and the rollout log. Promotion edits Bifrost's routing rules through the config store.
