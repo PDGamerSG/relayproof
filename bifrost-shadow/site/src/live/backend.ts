@@ -37,8 +37,13 @@ export interface DemoStatus {
   upstream?: string;
   primary_model?: string;
   requests_today?: number;
-  /** Requests the demo may send per UTC day; 0 means no cap. */
+  /** Requests the demo may send per UTC day; 0 means no cap (or the owner turned it off). */
   daily_request_cap?: number;
+  /** The configured cap, whether it is on or off. */
+  daily_cap_limit?: number;
+  daily_cap_on?: boolean;
+  /** The backend has an owner token, so the owner can turn the cap off and on. */
+  cap_switch?: boolean;
   live_traffic_only_when_watched?: boolean;
   asked?: number;
   ask_max_chars?: number;
@@ -64,6 +69,8 @@ export interface DemoApi {
   incident: (model: string, errorPct: number) => Promise<DemoStatus>;
   traffic: (n: number) => Promise<{ queued: number }>;
   ask: (prompt: string) => Promise<AskResponse>;
+  /** Owner only: turns the daily request cap on or off. */
+  cap: (on: boolean, ownerToken: string) => Promise<DemoStatus>;
 }
 
 export type GatewayAuth = { kind: "password"; username: string; password: string } | { kind: "token"; token: string };
@@ -80,10 +87,14 @@ export interface Connection {
 }
 
 function demoApi(base: string): DemoApi {
-  const call = async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+  const call = async <T,>(method: string, path: string, body?: unknown, extra?: Record<string, string>): Promise<T> => {
     const res = await fetch(`${base}/api/demo/${path}`, {
       method,
-      headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+      headers: {
+        Accept: "application/json",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...extra,
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
@@ -104,6 +115,7 @@ function demoApi(base: string): DemoApi {
     incident: (model, errorPct) => call<DemoStatus>("POST", "incident", { model, error_pct: errorPct }),
     traffic: (n) => call<{ queued: number }>("POST", "traffic", { n }),
     ask: (prompt) => call<AskResponse>("POST", "ask", { prompt }),
+    cap: (on, ownerToken) => call<DemoStatus>("POST", "cap", { on }, { "X-Owner-Token": ownerToken }),
   };
 }
 

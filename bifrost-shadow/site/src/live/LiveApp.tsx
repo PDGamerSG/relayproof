@@ -3,6 +3,7 @@ import { LINKS } from "../data/site";
 import { Mark } from "../components/Icons";
 import { ago, ConnectionContext, count, errorText, modelId, ms, pct, trialConnection, type Connection, type DemoStatus } from "./backend";
 import { AskPanel } from "./Ask";
+import { CapSwitch } from "./CapSwitch";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectPanel } from "./Connect";
 import { DisagreementsDialog, PromoteDialog } from "./Dialogs";
@@ -347,6 +348,8 @@ export function LiveApp() {
                 </div>
               </div>
             ) : null}
+
+            <CapSwitch status={status} notify={notify} refresh={refresh} />
 
             {active === "overview" && (
               <>
