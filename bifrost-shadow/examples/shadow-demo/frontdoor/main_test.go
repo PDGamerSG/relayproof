@@ -484,3 +484,62 @@ func TestPromoteWithRampReachesTheGatewayUnchanged(t *testing.T) {
 		t.Fatalf("gateway saw %q, want the body unchanged with the door's token", f.promotes)
 	}
 }
+
+func TestOwnerTurnsTheDailyCapOffAndOn(t *testing.T) {
+	post := func(t *testing.T, url, token, body string) (int, demoStatus) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, url+"/api/demo/cap", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("X-Owner-Token", token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var st demoStatus
+		_ = json.NewDecoder(resp.Body).Decode(&st)
+		return resp.StatusCode, st
+	}
+
+	t.Run("no owner token means no switch", func(t *testing.T) {
+		_, srv := newTestDoor(t, &fakeBackend{}, options{dailyRequests: 2})
+		if code, _ := post(t, srv.URL, "anything", `{"on":false}`); code != http.StatusNotFound {
+			t.Errorf("status %d, want 404", code)
+		}
+	})
+
+	d, srv := newTestDoor(t, &fakeBackend{}, options{dailyRequests: 2, ownerToken: "owner-secret"})
+	if got := d.take(5); got != 2 {
+		t.Fatalf("take under a cap of 2 returned %d", got)
+	}
+	if code, _ := post(t, srv.URL, "", `{"on":false}`); code != http.StatusForbidden {
+		t.Errorf("no token: status %d, want 403", code)
+	}
+	if code, _ := post(t, srv.URL, "wrong", `{"on":false}`); code != http.StatusForbidden {
+		t.Errorf("wrong token: status %d, want 403", code)
+	}
+	if code, _ := post(t, srv.URL, "owner-secret", `{}`); code != http.StatusBadRequest {
+		t.Errorf("missing on: status %d, want 400", code)
+	}
+	if d.take(1) != 0 {
+		t.Fatal("a refused switch must leave the cap on")
+	}
+
+	code, st := post(t, srv.URL, "owner-secret", `{"on":false}`)
+	if code != http.StatusOK || st.DailyCapOn || st.DailyRequestCap != 0 || st.DailyCapLimit != 2 || !st.CapSwitch {
+		t.Fatalf("cap off: status %d, body %+v", code, st)
+	}
+	if got := d.take(3); got != 3 {
+		t.Errorf("take with the cap off returned %d, want 3", got)
+	}
+
+	code, st = post(t, srv.URL, "owner-secret", `{"on":true}`)
+	if code != http.StatusOK || !st.DailyCapOn || st.DailyRequestCap != 2 || st.RequestsToday != 5 {
+		t.Fatalf("cap on: status %d, body %+v", code, st)
+	}
+	if got := d.take(1); got != 0 {
+		t.Errorf("take after turning the cap back on returned %d, want 0", got)
+	}
+}

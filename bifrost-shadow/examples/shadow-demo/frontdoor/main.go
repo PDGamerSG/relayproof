@@ -23,6 +23,11 @@
 //     makes in a UTC day, and -watched-for keeps live traffic off while nobody
 //     has the console open.
 //
+//   - POST /api/demo/cap {"on": false} lets the demo's owner turn the daily cap
+//     off and on again. It needs the owner token (-owner-token or OWNER_TOKEN)
+//     in the X-Owner-Token header; with no owner token set the switch is off.
+//     The choice lives in memory: a restart turns the cap back on.
+//
 //     frontdoor -addr :10000 -gateway http://127.0.0.1:8080 -mock http://127.0.0.1:18080
 //
 // The setup token comes from BIFROST_SETUP_TOKEN.
@@ -31,6 +36,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -78,6 +84,7 @@ type options struct {
 	seed          int           // requests sent at start when the gateway has no comparisons yet
 	askPerHour    int           // visitor questions per client address per hour
 	askMaxChars   int           // longest visitor question
+	ownerToken    string        // X-Owner-Token that may turn the daily cap off ("" disables the switch)
 }
 
 func main() {
@@ -108,6 +115,7 @@ func main() {
 	flag.IntVar(&o.seed, "seed", 0, "requests sent at start when the gateway has no comparisons yet")
 	flag.IntVar(&o.askPerHour, "ask-per-hour", envInt("ASK_PER_HOUR", 20), "visitor questions per client address per hour")
 	flag.IntVar(&o.askMaxChars, "ask-max-chars", envInt("ASK_MAX_CHARS", 600), "longest visitor question, in characters")
+	flag.StringVar(&o.ownerToken, "owner-token", os.Getenv("OWNER_TOKEN"), "X-Owner-Token that may turn the daily cap off and on (empty disables the switch)")
 	flag.Parse()
 	if o.setupToken == "" {
 		log.Fatal("frontdoor: BIFROST_SETUP_TOKEN (or -setup-token) is required")
@@ -188,6 +196,7 @@ type door struct {
 	reseeding  atomic.Bool
 	asked      atomic.Int64
 	lastSeen   atomic.Int64 // unix nanoseconds of the last console call
+	capOff     atomic.Bool  // the owner turned the daily cap off
 
 	incidentModels map[string]bool
 	incidentNames  []string
@@ -298,6 +307,7 @@ func (d *door) routes() http.Handler {
 	mux.HandleFunc("POST /api/demo/incident", d.setIncident)
 	mux.HandleFunc("POST /api/demo/traffic", d.burst)
 	mux.HandleFunc("POST /api/demo/ask", d.ask)
+	mux.HandleFunc("POST /api/demo/cap", d.setCap)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -361,7 +371,10 @@ type demoStatus struct {
 	Upstream                   string     `json:"upstream"`
 	PrimaryModel               string     `json:"primary_model"`
 	RequestsToday              int        `json:"requests_today"`
-	DailyRequestCap            int        `json:"daily_request_cap"`
+	DailyRequestCap            int        `json:"daily_request_cap"` // the cap in force; 0 while the owner has it off
+	DailyCapLimit              int        `json:"daily_cap_limit"`   // the configured cap, on or off
+	DailyCapOn                 bool       `json:"daily_cap_on"`
+	CapSwitch                  bool       `json:"cap_switch"` // an owner token is set, so POST /api/demo/cap works
 	LiveTrafficOnlyWhenWatched bool       `json:"live_traffic_only_when_watched"`
 	Asked                      int64      `json:"asked"`
 	AskMaxChars                int        `json:"ask_max_chars"`
@@ -401,12 +414,48 @@ func (d *door) status(w http.ResponseWriter, _ *http.Request) {
 		Upstream:                   d.o.upstream,
 		PrimaryModel:               bareModel(d.o.model),
 		RequestsToday:              today,
-		DailyRequestCap:            d.o.dailyRequests,
+		DailyRequestCap:            d.dailyCap(),
+		DailyCapLimit:              d.o.dailyRequests,
+		DailyCapOn:                 d.dailyCap() > 0,
+		CapSwitch:                  d.o.ownerToken != "",
 		LiveTrafficOnlyWhenWatched: d.o.watchedFor > 0,
 		Asked:                      d.asked.Load(),
 		AskMaxChars:                d.o.askMaxChars,
 		AskPerHour:                 d.o.askPerHour,
 	})
+}
+
+// setCap serves POST /api/demo/cap {"on": bool}: the owner turns the daily
+// request cap off or back on. The X-Owner-Token header must match the owner
+// token; with none configured the switch does not exist.
+func (d *door) setCap(w http.ResponseWriter, r *http.Request) {
+	if d.o.ownerToken == "" {
+		writeError(w, http.StatusNotFound, "this demo has no owner switch for the daily cap")
+		return
+	}
+	given := r.Header.Get("X-Owner-Token")
+	if subtle.ConstantTimeCompare([]byte(given), []byte(d.o.ownerToken)) != 1 {
+		writeError(w, http.StatusForbidden, "wrong owner token")
+		return
+	}
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil || req.On == nil {
+		writeError(w, http.StatusBadRequest, "body must be JSON: {\"on\": true} or {\"on\": false}")
+		return
+	}
+	if d.o.dailyRequests <= 0 {
+		writeError(w, http.StatusConflict, "this demo has no daily cap to switch")
+		return
+	}
+	d.capOff.Store(!*req.On)
+	state := "on"
+	if !*req.On {
+		state = "off"
+	}
+	log.Printf("frontdoor: the owner turned the daily cap %s (%d requests a day)", state, d.o.dailyRequests)
+	d.status(w, r)
 }
 
 type incidentRequest struct {
@@ -539,7 +588,18 @@ func (d *door) rollDay(now time.Time) {
 	}
 }
 
+// dailyCap is the cap in force: the configured one, or 0 (none) while the
+// owner has turned it off.
+func (d *door) dailyCap() int {
+	if d.capOff.Load() {
+		return 0
+	}
+	return d.o.dailyRequests
+}
+
 // take reserves up to n requests from today's cap and returns how many it got.
+// Requests are counted with the cap off too, so turning it back on stops the
+// door at once if today's count is already past it.
 func (d *door) take(n int) int {
 	if n <= 0 {
 		return 0
@@ -547,8 +607,8 @@ func (d *door) take(n int) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.rollDay(time.Now())
-	if d.o.dailyRequests > 0 {
-		left := d.o.dailyRequests - d.reqToday
+	if limit := d.dailyCap(); limit > 0 {
+		left := limit - d.reqToday
 		if left <= 0 {
 			return 0
 		}
