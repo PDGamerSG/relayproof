@@ -31,6 +31,9 @@
 //     console asks for it before it turns Live data on. Wrong tokens are
 //     limited to ownerGuessesPerMin a minute across all callers.
 //
+//   - POST /api/demo/unwatch (owner token) stops background traffic at once,
+//     for when the owner turns Live data off.
+//
 //   - GET /api/demo/snapshot returns the gateway's current shadow data in the
 //     console's recorded-run format, read-only and cached for 30 seconds, so
 //     visitors without the password see the owner's latest changes. It does
@@ -321,6 +324,7 @@ func (d *door) routes() http.Handler {
 	mux.HandleFunc("POST /api/demo/cap", d.setCap)
 	mux.HandleFunc("POST /api/demo/owner", d.checkOwner)
 	mux.HandleFunc("GET /api/demo/snapshot", d.snapshot)
+	mux.HandleFunc("POST /api/demo/unwatch", d.unwatch)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -495,6 +499,17 @@ func (d *door) owner(w http.ResponseWriter, r *http.Request) bool {
 // token. It changes nothing and does not count as a console call.
 func (d *door) checkOwner(w http.ResponseWriter, r *http.Request) {
 	if d.owner(w, r) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// unwatch serves POST /api/demo/unwatch: the owner turned Live data off or
+// closed the console, so background traffic stops now instead of
+// -watched-for after the last console call. The next console call starts it
+// again.
+func (d *door) unwatch(w http.ResponseWriter, r *http.Request) {
+	if d.owner(w, r) {
+		d.lastSeen.Store(0)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

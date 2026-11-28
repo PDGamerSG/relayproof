@@ -648,3 +648,31 @@ func TestSnapshotIsReadOnlyCachedAndInTheRecordedFormat(t *testing.T) {
 		t.Errorf("the gateway saw %d records reads for two snapshots, want 3 (the second one cached)", reads)
 	}
 }
+
+func TestUnwatchStopsBackgroundTrafficForTheOwnerOnly(t *testing.T) {
+	d, srv := newTestDoor(t, &fakeBackend{}, options{ownerToken: "owner-secret", watchedFor: time.Minute})
+	resp, err := http.Get(srv.URL + "/api/shadow/summary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if d.lastSeen.Load() == 0 {
+		t.Fatal("a console call must mark the console watched")
+	}
+	unwatch := func(token string) int {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/demo/unwatch", nil)
+		req.Header.Set("X-Owner-Token", token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := unwatch("wrong"); code != http.StatusForbidden || d.lastSeen.Load() == 0 {
+		t.Errorf("wrong token: status %d, watched %v", code, d.lastSeen.Load() != 0)
+	}
+	if code := unwatch("owner-secret"); code != http.StatusNoContent || d.lastSeen.Load() != 0 {
+		t.Errorf("owner: status %d, lastSeen %d, want 204 and 0", code, d.lastSeen.Load())
+	}
+}
