@@ -71,6 +71,8 @@ export interface DemoApi {
   ask: (prompt: string) => Promise<AskResponse>;
   /** Owner only: turns the daily request cap on or off. */
   cap: (on: boolean, ownerToken: string) => Promise<DemoStatus>;
+  /** Owner only: resolves when the backend accepts the password (the owner token). */
+  owner: (ownerToken: string) => Promise<void>;
 }
 
 export type GatewayAuth = { kind: "password"; username: string; password: string } | { kind: "token"; token: string };
@@ -116,6 +118,7 @@ function demoApi(base: string): DemoApi {
     traffic: (n) => call<{ queued: number }>("POST", "traffic", { n }),
     ask: (prompt) => call<AskResponse>("POST", "ask", { prompt }),
     cap: (on, ownerToken) => call<DemoStatus>("POST", "cap", { on }, { "X-Owner-Token": ownerToken }),
+    owner: (ownerToken) => call<void>("POST", "owner", undefined, { "X-Owner-Token": ownerToken }),
   };
 }
 

@@ -3,7 +3,7 @@ import { LINKS } from "../data/site";
 import { Mark } from "../components/Icons";
 import { ago, ConnectionContext, count, errorText, modelId, ms, pct, trialConnection, type Connection, type DemoStatus } from "./backend";
 import { AskPanel } from "./Ask";
-import { CapSwitch } from "./CapSwitch";
+import { LivePasswordDialog, OwnerBar, readOwnerToken, writeOwnerToken } from "./Owner";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectPanel } from "./Connect";
 import { DisagreementsDialog, PromoteDialog } from "./Dialogs";
@@ -77,14 +77,19 @@ const TAB_ICON: Record<TabId, string> = {
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
-/** Whether Live data is off (the recorded run is shown); remembered in this browser. */
+/**
+ * Whether Live data is off (the recorded run is shown); remembered in this
+ * browser. Live data needs the owner password, so without it the page always
+ * opens on the recorded run.
+ */
 const RECORDED_KEY = "relayproof.recorded";
 
 function readRecorded(): boolean {
+  if (!readOwnerToken()) return true;
   try {
-    return localStorage.getItem(RECORDED_KEY) === "1";
+    return localStorage.getItem(RECORDED_KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -94,15 +99,6 @@ interface RecordedMeta {
   upstream?: string;
   kept: number;
   total: number;
-}
-
-/** The next midnight UTC, when the hosted demo's daily request cap resets, in the viewer's time. */
-function capResetLabel(): string {
-  const n = new Date();
-  return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1)).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 /** Older links pointed at sections of the single-page console. */
@@ -136,6 +132,8 @@ export function LiveApp() {
   const [liveConn, setLiveConn] = useState<Connection>(trialConnection);
   const [recordedConn] = useState<Connection>(recordedConnection);
   const [recorded, setRecorded] = useState(readRecorded);
+  const [ownerToken, setOwnerToken] = useState(readOwnerToken);
+  const [unlocking, setUnlocking] = useState(false);
   const conn = recorded ? recordedConn : liveConn;
   const [meta, setMeta] = useState<RecordedMeta>();
   const [summary, setSummary] = useState<Summary>();
@@ -191,6 +189,33 @@ export function LiveApp() {
       }
     },
     [clear],
+  );
+  // Turning Live data on needs the owner password; turning it off never does.
+  const turnLive = useCallback(
+    (on: boolean) => {
+      if (on && !ownerToken) setUnlocking(true);
+      else setRecordedRun(!on);
+    },
+    [ownerToken, setRecordedRun],
+  );
+  const unlocked = useCallback(
+    (token: string) => {
+      writeOwnerToken(token);
+      setOwnerToken(token);
+      setUnlocking(false);
+      setRecordedRun(false);
+      notify("ok", "Live data is on.");
+    },
+    [setRecordedRun, notify],
+  );
+  const lock = useCallback(
+    (reason?: string) => {
+      writeOwnerToken("");
+      setOwnerToken("");
+      setRecordedRun(true);
+      notify(reason ? "error" : "ok", reason ?? "Live data is locked. This browser no longer holds the password.");
+    },
+    [setRecordedRun, notify],
   );
 
   useEffect(() => {
@@ -264,7 +289,7 @@ export function LiveApp() {
               {connection === "offline" &&
                 (conn.mode === "trial" ? "Demo backend offline" : conn.mode === "recorded" ? "Recorded run not loaded" : `${conn.label} offline`)}
             </p>
-            <LiveSwitch on={!recorded} onChange={(on) => setRecordedRun(!on)} />
+            <LiveSwitch on={!recorded} locked={!ownerToken} onChange={turnLive} />
           </div>
           <nav className="lv-tabs" aria-label="Console">
             {tabs.map((t, i) => (
@@ -323,7 +348,7 @@ export function LiveApp() {
                   ) : conn.mode === "recorded" ? (
                     <>
                       <b>The recorded run could not be loaded.</b> {failure} This page keeps retrying.{" "}
-                      <button type="button" className="link" onClick={() => setRecordedRun(false)}>
+                      <button type="button" className="link" onClick={() => turnLive(true)}>
                         Turn Live data on
                       </button>{" "}
                       to use the hosted demo.
@@ -337,19 +362,8 @@ export function LiveApp() {
               </div>
             )}
 
-            {conn.mode === "trial" && status?.daily_request_cap && (status.requests_today ?? 0) >= status.daily_request_cap ? (
-              <div className="wrap">
-                <div className="lv-capped" role="status">
-                  <b>The hosted demo has used all {count(status.daily_request_cap)} of today&rsquo;s requests.</b> Scorecards still load, but
-                  Ask and new traffic wait until {capResetLabel()} (midnight UTC).{" "}
-                  <button type="button" className="link" onClick={() => setRecordedRun(true)}>
-                    Show the recorded run
-                  </button>
-                </div>
-              </div>
-            ) : null}
 
-            <CapSwitch status={status} notify={notify} refresh={refresh} />
+            <OwnerBar status={status} token={ownerToken} notify={notify} refresh={refresh} onLock={lock} />
 
             {active === "overview" && (
               <>
@@ -383,7 +397,7 @@ export function LiveApp() {
                     {conn.mode === "recorded" ? (
                       <div className="lv-connect">
                         <p>
-                          <button type="button" className="btn btn--ghost btn--small" onClick={() => setRecordedRun(false)}>
+                          <button type="button" className="btn btn--ghost btn--small" onClick={() => turnLive(true)}>
                             Turn Live data on
                           </button>
                         </p>
@@ -584,14 +598,15 @@ export function LiveApp() {
         />
       )}
       {inspecting && <DisagreementsDialog pair={inspecting} onClose={() => setInspecting(undefined)} />}
+      {unlocking && <LivePasswordDialog onClose={() => setUnlocking(false)} onUnlocked={unlocked} />}
     </ConnectionContext.Provider>
   );
 }
 
 /** The sidebar switch: Live data on reads the hosted demo or a gateway; off reads the recorded run. */
-function LiveSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+function LiveSwitch({ on, locked, onChange }: { on: boolean; locked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="lv-live">
+    <label className="lv-live" title={locked && !on ? "Needs the owner password" : undefined}>
       <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
       <span className="lv-live__track" aria-hidden="true" />
       <span className="lv-live__text">Live data</span>

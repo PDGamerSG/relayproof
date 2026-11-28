@@ -223,13 +223,6 @@ export function IncidentPanel({ status, rollouts, now, notify, refresh }: PanelP
         <p className="small muted">
           The guard needs a few requests to the canary before it judges; at {share !== undefined ? <>a {pct(share, 0)}</> : "a canary's"} share
           that takes a while of live traffic, and a burst gets there sooner.
-          {status?.daily_request_cap ? (
-            <>
-              {" "}
-              Today: <b className="num">{status.requests_today ?? 0}</b> of <span className="num">{status.daily_request_cap}</span> requests
-              used.
-            </>
-          ) : null}
         </p>
         <div className="lv-burst__row">
           <label className="small">

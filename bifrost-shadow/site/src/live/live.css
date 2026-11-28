@@ -432,15 +432,6 @@ html:has(dialog[open]) {
   color: var(--lit);
 }
 
-.lv-capped {
-  margin-bottom: 24px;
-  padding: 14px 18px;
-  border: 1.5px solid var(--sun);
-  border-radius: var(--radius-m);
-  background: rgb(255 194 26 / 0.12);
-  font-size: var(--step-0);
-}
-
 .lv-capswitch {
   display: flex;
   flex-wrap: wrap;
@@ -463,6 +454,24 @@ html:has(dialog[open]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.lv-password {
+  display: grid;
+  gap: 12px;
+}
+.lv-password .lv-field {
+  display: grid;
+  gap: 6px;
+}
+.lv-password__error {
+  margin: 0;
+  color: var(--fail);
+}
+.lv-password__row {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
