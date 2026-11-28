@@ -13,7 +13,7 @@ import { Feed } from "./Feed";
 import { JudgeCheck } from "./JudgeCheck";
 import { Performance } from "./Performance";
 import { PolicyLab } from "./PolicyLab";
-import { capturedLabel, loadSnapshot, recordedConnection } from "./recorded";
+import { capturedLabel, loadSnapshot, recordedConnection, SNAPSHOT_REFRESH_MS } from "./recorded";
 import { useRecords, type RecordsState } from "./records";
 import { Report } from "./Report";
 import { Segments } from "./Segments";
@@ -96,6 +96,8 @@ function readRecorded(): boolean {
 /** What the header and the overview say about the recorded run. */
 interface RecordedMeta {
   capturedAt: string;
+  /** The hosted demo's latest data, not the saved copy. */
+  hosted: boolean;
   upstream?: string;
   kept: number;
   total: number;
@@ -221,12 +223,18 @@ export function LiveApp() {
   useEffect(() => {
     if (conn.mode !== "recorded") return;
     let gone = false;
-    loadSnapshot().then(
-      (s) => !gone && setMeta({ capturedAt: s.captured_at, upstream: s.upstream, kept: s.newest_kept, total: s.records_total }),
-      () => undefined,
-    );
+    const load = () =>
+      loadSnapshot().then(
+        (s) =>
+          !gone &&
+          setMeta({ capturedAt: s.captured_at, hosted: s.source === "hosted", upstream: s.upstream, kept: s.newest_kept, total: s.records_total }),
+        () => undefined,
+      );
+    void load();
+    const id = setInterval(load, SNAPSHOT_REFRESH_MS);
     return () => {
       gone = true;
+      clearInterval(id);
     };
   }, [conn]);
 
@@ -277,7 +285,11 @@ export function LiveApp() {
               <span className="lv-conn__dot" aria-hidden="true" />
               {connection === "live" &&
                 (conn.mode === "recorded" ? (
-                  <>Recorded run{meta ? `, captured ${capturedLabel(meta.capturedAt)}` : ""}</>
+                  meta?.hosted ? (
+                    <>Hosted demo, read-only, updated {ago(meta.capturedAt, now)}</>
+                  ) : (
+                    <>Recorded run{meta ? `, captured ${capturedLabel(meta.capturedAt)}` : ""}</>
+                  )
                 ) : (
                   <>
                     {conn.mode === "trial" ? "Hosted demo" : conn.label}, updated {ago(new Date(lastOk!).toISOString(), now)}
@@ -369,7 +381,7 @@ export function LiveApp() {
               <>
                 <section className="lv-intro wrap">
                   <div>
-                    <h1 className="lv-title">{conn.mode === "recorded" ? "Shadow traffic, recorded." : "Shadow traffic, live."}</h1>
+                    <h1 className="lv-title">{conn.mode === "recorded" ? (meta?.hosted ? "Shadow traffic, latest." : "Shadow traffic, recorded.") : "Shadow traffic, live."}</h1>
                     <p className="lede">
                       {conn.mode === "recorded" ? (
                         <RecordedLede summary={summary} meta={meta} />
@@ -527,14 +539,16 @@ export function LiveApp() {
           <footer className="lv-foot wrap small muted">
             {conn.mode === "recorded" ? (
               <p>
-                Recorded run of the hosted demo: Bifrost at upstream commit ed62e4b with the shadow plugin
-                {meta?.upstream && meta.upstream !== "mock" ? ", calling real Claude models" : ""}, saved{" "}
+                {meta?.hosted ? "Read-only view of the hosted demo" : "Recorded run of the hosted demo"}: Bifrost at upstream commit ed62e4b
+                with the shadow plugin
+                {meta?.upstream && meta.upstream !== "mock" ? ", calling real Claude models" : ""}, {meta?.hosted ? "as of" : "saved"}{" "}
                 {meta ? capturedLabel(meta.capturedAt) : "earlier"}.
                 {meta && meta.total > meta.kept
                   ? ` It keeps the newest ${count(meta.kept)} of the gateway's ${count(meta.total)} comparisons, plus every disagreement.`
                   : ""}{" "}
                 With
-                Live data off this page calls no backend, and promotion, rollback, Ask and incidents are turned off.
+                Live data off this page only reads{meta?.hosted ? " the demo's latest results, refreshed every minute" : ""}; promotion,
+                rollback, Ask and incidents need the owner&rsquo;s password.
               </p>
             ) : conn.mode === "trial" ? (
               <p>
@@ -622,15 +636,18 @@ function RecordedLede({ summary, meta }: { summary?: Summary; meta?: RecordedMet
   const real = meta?.upstream && meta.upstream !== "mock";
   return (
     <>
-      A recorded run of the hosted Bifrost gateway with the RelayProof plugin{real ? ", on real Claude models" : ""}
-      {meta ? `, saved ${capturedLabel(meta.capturedAt)}` : ""}.{" "}
+      {meta?.hosted
+        ? `The latest results from the hosted Bifrost gateway with the RelayProof plugin${real ? ", on real Claude models" : ""}, as of ${capturedLabel(meta.capturedAt)}.`
+        : `A recorded run of the hosted Bifrost gateway with the RelayProof plugin${real ? ", on real Claude models" : ""}${meta ? `, saved ${capturedLabel(meta.capturedAt)}` : ""}.`}{" "}
       {exp && (
         <>
           <span className="model">{exp.source.model}</span> answered every request.{" "}
           {exp.candidates.map((c) => c.model).join(" and ")} answered the same requests in its shadow, and a judge scored each pair.{" "}
         </>
       )}
-      Nothing on this page calls a backend while Live data is off.
+      {meta?.hosted
+        ? "This view is read-only and refreshes every minute; the owner's changes show up here."
+        : "Nothing on this page calls a backend while Live data is off."}
     </>
   );
 }

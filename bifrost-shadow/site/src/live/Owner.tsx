@@ -63,7 +63,7 @@ export function LivePasswordDialog({ onClose, onUnlocked }: { onClose: () => voi
       onClose={onClose}
       variant="modal"
       title="Turn Live data on"
-      subtitle="Live data calls real Claude models and costs money, so it needs the owner's password. Everyone else sees the recorded run."
+      subtitle="Live data calls real Claude models and costs money, so it needs the owner's password. Everyone else sees a read-only view."
     >
       <form
         className="lv-password"

@@ -1,13 +1,17 @@
 /**
- * The recorded run: a saved copy of the hosted demo's shadow data
- * (public/recorded/snapshot.json, made by scripts/capture-snapshot.mjs).
+ * The read-only view: what visitors see with Live data off.
  *
- * With Live data off, the console reads this file instead of a backend. The
- * normal ShadowClient is used with a fetch that answers the read-only
- * /api/shadow/* routes from the file, so every tab works unchanged and nothing
- * calls the hosted demo. Calls that would change a gateway are refused.
+ * It reads the hosted demo's latest data from GET /api/demo/snapshot, which the
+ * front door builds from the gateway every 30 seconds without starting any
+ * traffic, so the owner's promotions, questions and incidents show up here
+ * within a minute. When that route is missing or down, it reads the saved copy
+ * in public/recorded/snapshot.json (made by scripts/capture-snapshot.mjs).
+ *
+ * The normal ShadowClient is used with a fetch that answers the read-only
+ * /api/shadow/* routes from the snapshot, so every tab works unchanged. Calls
+ * that would change a gateway are refused.
  */
-import { modelId, type Connection } from "./backend";
+import { modelId, TRIAL_BASE, type Connection } from "./backend";
 import { ShadowClient, type Rollouts, type ShadowRecord, type Summary } from "./shadowClient";
 
 export interface Snapshot {
@@ -24,25 +28,52 @@ export interface Snapshot {
   records_total: number;
   scorecards_csv: string;
   records_csv: string;
+  /** Set here: "hosted" for the demo's latest data, "file" for the saved copy. */
+  source?: "hosted" | "file";
 }
 
-export const READ_ONLY = "This is a recorded run. Turn Live data on to change a gateway.";
+export const READ_ONLY = "This view is read-only. Only the owner can change the gateway.";
 
 // Relative to the page, like the build's other assets (vite base "./").
 const SNAPSHOT_URL = "recorded/snapshot.json";
+const HOSTED_URL = `${TRIAL_BASE}/api/demo/snapshot`;
 
+/** How often the view asks the hosted demo for newer data. */
+export const SNAPSHOT_REFRESH_MS = 60_000;
+
+let last: Snapshot | undefined;
+let lastAt = 0;
 let loading: Promise<Snapshot> | undefined;
 
-/** Loads the snapshot once; a failed load is retried on the next call. */
+async function getJSON(url: string): Promise<Snapshot> {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`The recorded run could not be loaded (HTTP ${res.status}).`);
+  return (await res.json()) as Snapshot;
+}
+
+async function fetchSnapshot(): Promise<Snapshot> {
+  try {
+    return { ...(await getJSON(HOSTED_URL)), source: "hosted" };
+  } catch {
+    // The hosted demo is down or older than this route: keep what was shown,
+    // or fall back to the saved copy.
+    if (last) return last;
+    return { ...(await getJSON(SNAPSHOT_URL)), source: "file" };
+  }
+}
+
+/** The latest snapshot, refreshed at most every SNAPSHOT_REFRESH_MS; a failed load is retried on the next call. */
 export function loadSnapshot(): Promise<Snapshot> {
-  loading ??= fetch(SNAPSHOT_URL, { headers: { Accept: "application/json" } })
-    .then((res) => {
-      if (!res.ok) throw new Error(`The recorded run could not be loaded (HTTP ${res.status}).`);
-      return res.json() as Promise<Snapshot>;
+  if (loading) return loading;
+  if (last && Date.now() - lastAt < SNAPSHOT_REFRESH_MS) return Promise.resolve(last);
+  loading = fetchSnapshot()
+    .then((s) => {
+      last = s;
+      lastAt = Date.now();
+      return s;
     })
-    .catch((err: unknown) => {
+    .finally(() => {
       loading = undefined;
-      throw err;
     });
   return loading;
 }
