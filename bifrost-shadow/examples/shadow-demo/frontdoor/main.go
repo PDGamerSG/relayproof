@@ -27,6 +27,9 @@
 //     off and on again. It needs the owner token (-owner-token or OWNER_TOKEN)
 //     in the X-Owner-Token header; with no owner token set the switch is off.
 //     The choice lives in memory: a restart turns the cap back on.
+//     POST /api/demo/owner checks the same token and changes nothing; the
+//     console asks for it before it turns Live data on. Wrong tokens are
+//     limited to ownerGuessesPerMin a minute across all callers.
 //
 //     frontdoor -addr :10000 -gateway http://127.0.0.1:8080 -mock http://127.0.0.1:18080
 //
@@ -201,6 +204,7 @@ type door struct {
 	incidentModels map[string]bool
 	incidentNames  []string
 	askLimiter     *limiter
+	ownerGuesses   *limiter // wrong owner tokens, counted for all callers together
 
 	mu         sync.Mutex
 	incidents  map[string]incident
@@ -238,6 +242,7 @@ func newDoor(o options) (*door, error) {
 		started:        time.Now(),
 		limiter:        newLimiter(o.postsPerMin, time.Minute),
 		askLimiter:     newLimiter(o.askPerHour, time.Hour),
+		ownerGuesses:   newLimiter(ownerGuessesPerMin, time.Minute),
 		incidents:      map[string]incident{},
 		incidentModels: map[string]bool{},
 	}
@@ -308,6 +313,7 @@ func (d *door) routes() http.Handler {
 	mux.HandleFunc("POST /api/demo/traffic", d.burst)
 	mux.HandleFunc("POST /api/demo/ask", d.ask)
 	mux.HandleFunc("POST /api/demo/cap", d.setCap)
+	mux.HandleFunc("POST /api/demo/owner", d.checkOwner)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -429,13 +435,7 @@ func (d *door) status(w http.ResponseWriter, _ *http.Request) {
 // request cap off or back on. The X-Owner-Token header must match the owner
 // token; with none configured the switch does not exist.
 func (d *door) setCap(w http.ResponseWriter, r *http.Request) {
-	if d.o.ownerToken == "" {
-		writeError(w, http.StatusNotFound, "this demo has no owner switch for the daily cap")
-		return
-	}
-	given := r.Header.Get("X-Owner-Token")
-	if subtle.ConstantTimeCompare([]byte(given), []byte(d.o.ownerToken)) != 1 {
-		writeError(w, http.StatusForbidden, "wrong owner token")
+	if !d.owner(w, r) {
 		return
 	}
 	var req struct {
@@ -456,6 +456,40 @@ func (d *door) setCap(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("frontdoor: the owner turned the daily cap %s (%d requests a day)", state, d.o.dailyRequests)
 	d.status(w, r)
+}
+
+// ownerGuessesPerMin caps wrong owner tokens a minute for all callers
+// together. X-Forwarded-For can be forged, so a per-address limit would not
+// stop guessing.
+const ownerGuessesPerMin = 10
+
+// owner reports whether the request carries the owner token. When it does not,
+// it has already written the error: 404 with no owner token configured, 429
+// after too many wrong tokens this minute, 403 for a wrong one.
+func (d *door) owner(w http.ResponseWriter, r *http.Request) bool {
+	if d.o.ownerToken == "" {
+		writeError(w, http.StatusNotFound, "this demo has no owner password")
+		return false
+	}
+	given := r.Header.Get("X-Owner-Token")
+	if subtle.ConstantTimeCompare([]byte(given), []byte(d.o.ownerToken)) == 1 {
+		return true
+	}
+	if !d.ownerGuesses.allow("all", time.Now()) {
+		w.Header().Set("Retry-After", "60")
+		writeError(w, http.StatusTooManyRequests, "too many wrong passwords; wait a minute")
+		return false
+	}
+	writeError(w, http.StatusForbidden, "wrong password")
+	return false
+}
+
+// checkOwner serves POST /api/demo/owner: 204 when X-Owner-Token is the owner
+// token. It changes nothing and does not count as a console call.
+func (d *door) checkOwner(w http.ResponseWriter, r *http.Request) {
+	if d.owner(w, r) {
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 type incidentRequest struct {

@@ -34,9 +34,9 @@ services:
       # Requests the demo may send to Claude per UTC day, all kinds together.
       - key: DAILY_REQUESTS
         value: "400"
-      # Lets the owner turn the daily cap off and on from /live?owner. Render
-      # generates it; copy it from the dashboard (Environment). Unset, the
-      # switch does not exist.
+      # The owner password: unlocks Live data in the console and the daily cap
+      # switch. Render generates it; copy it from the dashboard (Environment).
+      # Unset, Live data stays locked.
       - key: OWNER_TOKEN
         generateValue: true
       - key: CANARY_TTL

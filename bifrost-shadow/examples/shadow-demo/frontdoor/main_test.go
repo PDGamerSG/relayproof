@@ -543,3 +543,41 @@ func TestOwnerTurnsTheDailyCapOffAndOn(t *testing.T) {
 		t.Errorf("take after turning the cap back on returned %d, want 0", got)
 	}
 }
+
+func TestOwnerCheckAndWrongGuessLimit(t *testing.T) {
+	check := func(url, token string) int {
+		req, _ := http.NewRequest(http.MethodPost, url+"/api/demo/owner", nil)
+		if token != "" {
+			req.Header.Set("X-Owner-Token", token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	_, bare := newTestDoor(t, &fakeBackend{}, options{})
+	if code := check(bare.URL, "x"); code != http.StatusNotFound {
+		t.Errorf("no owner token set: status %d, want 404", code)
+	}
+
+	d, srv := newTestDoor(t, &fakeBackend{}, options{ownerToken: "owner-secret"})
+	if code := check(srv.URL, "owner-secret"); code != http.StatusNoContent {
+		t.Errorf("right token: status %d, want 204", code)
+	}
+	if d.lastSeen.Load() != 0 {
+		t.Error("an owner check must not count as a console call")
+	}
+	for i := 0; i < ownerGuessesPerMin; i++ {
+		if code := check(srv.URL, "guess"); code != http.StatusForbidden {
+			t.Fatalf("wrong guess %d: status %d, want 403", i+1, code)
+		}
+	}
+	if code := check(srv.URL, "guess"); code != http.StatusTooManyRequests {
+		t.Errorf("guess past the limit: status %d, want 429", code)
+	}
+	if code := check(srv.URL, "owner-secret"); code != http.StatusNoContent {
+		t.Errorf("right token after the guesses: status %d, want 204", code)
+	}
+}
