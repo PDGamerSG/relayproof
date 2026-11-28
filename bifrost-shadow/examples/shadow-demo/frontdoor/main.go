@@ -31,6 +31,11 @@
 //     console asks for it before it turns Live data on. Wrong tokens are
 //     limited to ownerGuessesPerMin a minute across all callers.
 //
+//   - GET /api/demo/snapshot returns the gateway's current shadow data in the
+//     console's recorded-run format, read-only and cached for 30 seconds, so
+//     visitors without the password see the owner's latest changes. It does
+//     not count as a console call, so it never starts background traffic.
+//
 //     frontdoor -addr :10000 -gateway http://127.0.0.1:8080 -mock http://127.0.0.1:18080
 //
 // The setup token comes from BIFROST_SETUP_TOKEN.
@@ -205,6 +210,7 @@ type door struct {
 	incidentNames  []string
 	askLimiter     *limiter
 	ownerGuesses   *limiter // wrong owner tokens, counted for all callers together
+	snap           snapshotCache
 
 	mu         sync.Mutex
 	incidents  map[string]incident
@@ -314,6 +320,7 @@ func (d *door) routes() http.Handler {
 	mux.HandleFunc("POST /api/demo/ask", d.ask)
 	mux.HandleFunc("POST /api/demo/cap", d.setCap)
 	mux.HandleFunc("POST /api/demo/owner", d.checkOwner)
+	mux.HandleFunc("GET /api/demo/snapshot", d.snapshot)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")

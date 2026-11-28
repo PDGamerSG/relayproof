@@ -40,16 +40,17 @@ func TestShadowRouteAllowlist(t *testing.T) {
 
 // fakeBackend plays both the gateway and the mock upstream.
 type fakeBackend struct {
-	mu        sync.Mutex
-	tokens    []string
-	auth      []string
-	origins   []string
-	incidents []string
-	chats     int
-	rollbacks []map[string]string
-	promotes  []string // raw promote bodies, as the gateway received them
-	since     time.Time
-	resets    int
+	mu          sync.Mutex
+	tokens      []string
+	auth        []string
+	origins     []string
+	incidents   []string
+	chats       int
+	rollbacks   []map[string]string
+	promotes    []string // raw promote bodies, as the gateway received them
+	since       time.Time
+	resets      int
+	recordReads int
 
 	lastBody         map[string]any
 	lastShadowHeader string
@@ -76,6 +77,23 @@ func (f *fakeBackend) handler() http.Handler {
 			"candidate":  map[string]string{"provider": "openai", "model": "gpt-4o-mini"},
 			"since":      since,
 		}}})
+	})
+	mux.HandleFunc("GET /api/shadow/records", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.recordReads++
+		f.mu.Unlock()
+		rec := func(id, at string) string { return `{"id":"` + id + `","created_at":"` + at + `"}` }
+		switch r.URL.Query().Get("outcome") {
+		case "fail":
+			_, _ = io.WriteString(w, `{"records":[`+rec("old-fail", "2026-11-01T00:00:00Z")+`],"total":1}`)
+		case "error":
+			_, _ = io.WriteString(w, `{"records":[`+rec("mid", "2026-11-02T00:00:00Z")+`],"total":1}`)
+		default:
+			_, _ = io.WriteString(w, `{"records":[`+rec("new", "2026-11-03T00:00:00Z")+`,`+rec("mid", "2026-11-02T00:00:00Z")+`],"total":7}`)
+		}
+	})
+	mux.HandleFunc("GET /api/shadow/export", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "csv:"+r.URL.Query().Get("kind"))
 	})
 	mux.HandleFunc("/api/shadow/rollback", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
@@ -579,5 +597,54 @@ func TestOwnerCheckAndWrongGuessLimit(t *testing.T) {
 	}
 	if code := check(srv.URL, "owner-secret"); code != http.StatusNoContent {
 		t.Errorf("right token after the guesses: status %d, want 204", code)
+	}
+}
+
+func TestSnapshotIsReadOnlyCachedAndInTheRecordedFormat(t *testing.T) {
+	f := &fakeBackend{}
+	d, srv := newTestDoor(t, f, options{upstream: "anthropic"})
+	get := func() snapshotBody {
+		t.Helper()
+		resp, err := http.Get(srv.URL + "/api/demo/snapshot")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status %d", resp.StatusCode)
+		}
+		var snap snapshotBody
+		if err := json.NewDecoder(resp.Body).Decode(&snap); err != nil {
+			t.Fatal(err)
+		}
+		return snap
+	}
+	snap := get()
+	var ids []string
+	for _, raw := range snap.Records {
+		var r struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(raw, &r)
+		ids = append(ids, r.ID)
+	}
+	if strings.Join(ids, ",") != "new,mid,old-fail" {
+		t.Errorf("records %v, want newest first with the older disagreement added and no duplicates", ids)
+	}
+	if snap.NewestKept != 2 || snap.RecordsTotal != 7 || snap.Upstream != "anthropic" {
+		t.Errorf("kept %d total %d upstream %q", snap.NewestKept, snap.RecordsTotal, snap.Upstream)
+	}
+	if snap.ScorecardsCSV != "csv:scorecards" || snap.RecordsCSV != "csv:records" || string(snap.Summary) != `{"enabled":true}` {
+		t.Errorf("csv %q %q summary %s", snap.ScorecardsCSV, snap.RecordsCSV, snap.Summary)
+	}
+	if d.lastSeen.Load() != 0 {
+		t.Error("a snapshot must not count as a console call")
+	}
+	get()
+	f.mu.Lock()
+	reads := f.recordReads
+	f.mu.Unlock()
+	if reads != 3 {
+		t.Errorf("the gateway saw %d records reads for two snapshots, want 3 (the second one cached)", reads)
 	}
 }
