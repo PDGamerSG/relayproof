@@ -219,7 +219,7 @@ export function Setup({ data, summary }: { data: RecordsState; summary?: Summary
       }
     }
     const next = draftFromSummary(draft, summary, experiment, records, Date.now());
-    setUndo({ draft, text: `Started from ${conn.mode === "trial" ? "the demo" : conn.label}'s settings.`, started: true });
+    setUndo({ draft, text: `Started from ${conn.mode !== "gateway" ? "the demo" : conn.label}'s settings.`, started: true });
     setDraftState(next.draft);
     setMeasured(new Set(next.measured));
     setTouched(new Set());
@@ -273,7 +273,7 @@ export function Setup({ data, summary }: { data: RecordsState; summary?: Summary
             </p>
           ) : summary ? (
             <p className="small">
-              {conn.mode === "trial" ? "The hosted demo" : <b className="model">{conn.label}</b>} runs{" "}
+              {conn.mode !== "gateway" ? "The hosted demo" : <b className="model">{conn.label}</b>} runs{" "}
               {summary.experiments.length === 1 ? (
                 <>
                   <b>{summary.experiments[0].name}</b>:{" "}
@@ -294,7 +294,7 @@ export function Setup({ data, summary }: { data: RecordsState; summary?: Summary
             </p>
           ) : (
             <p className="small muted">
-              {conn.mode === "trial" ? "Waiting for the demo gateway." : `Waiting for ${conn.label}.`} Its settings can be your starting point
+              {conn.mode !== "gateway" ? "Waiting for the demo gateway." : `Waiting for ${conn.label}.`} Its settings can be your starting point
               once it answers.
             </p>
           )}
@@ -312,7 +312,7 @@ export function Setup({ data, summary }: { data: RecordsState; summary?: Summary
           )}
           {summary && summary.experiments.length > 0 && (
             <button type="button" className="btn btn--small" onClick={startFrom} disabled={prefilling}>
-              {prefilling ? "Reading settings…" : conn.mode === "trial" ? "Start from the demo's settings" : "Start from this gateway's settings"}
+              {prefilling ? "Reading settings…" : conn.mode !== "gateway" ? "Start from the demo's settings" : "Start from this gateway's settings"}
             </button>
           )}
           {undo && (

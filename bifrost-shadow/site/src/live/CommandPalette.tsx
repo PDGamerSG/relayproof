@@ -426,9 +426,15 @@ export function CommandPalette({ tabs, data, summary }: { tabs: PaletteTab[]; da
       {
         id: "connect",
         group: "Actions",
-        label: conn.mode === "trial" ? "Sign in to your own gateway" : `Signed in to ${conn.label}`,
-        detail: conn.mode === "trial" ? "On the overview, with its dashboard login" : "Sign out on the overview",
-        keywords: "connect login sign in out gateway trial",
+        label:
+          conn.mode === "recorded" ? "Turn Live data on" : conn.mode === "trial" ? "Sign in to your own gateway" : `Signed in to ${conn.label}`,
+        detail:
+          conn.mode === "recorded"
+            ? "Showing a recorded run; the switch is in the sidebar and on the overview"
+            : conn.mode === "trial"
+              ? "On the overview, with its dashboard login"
+              : "Sign out on the overview",
+        keywords: "connect login sign in out gateway trial live recorded",
         run: () => go("overview"),
       },
     );

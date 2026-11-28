@@ -289,6 +289,72 @@ html:has(dialog[open]) {
 .lv-conn[data-state="offline"] .lv-conn__dot {
   background: var(--fail);
 }
+/* The recorded run: a still dot, so it never reads as live. */
+.lv-conn[data-state="recorded"] .lv-conn__dot {
+  background: var(--lilac);
+}
+
+/* Live data switch */
+.lv-live {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--step--1);
+  font-weight: 650;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+.lv-live input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.lv-live__track {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--line-2);
+  transition: background-color 160ms ease;
+}
+.lv-live__track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--lit);
+  box-shadow: 0 1px 2px rgb(15 16 48 / 0.25);
+  transition: transform 160ms ease;
+}
+.lv-live input:checked + .lv-live__track {
+  background: var(--ready);
+}
+.lv-live input:checked + .lv-live__track::after {
+  transform: translateX(14px);
+}
+.lv-live input:focus-visible + .lv-live__track {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.lv-live__state {
+  min-width: 2ch;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-live__track,
+  .lv-live__track::after {
+    transition: none;
+  }
+}
 @keyframes lv-pulse {
   70% {
     box-shadow: 0 0 0 7px rgb(12 143 82 / 0);
@@ -364,6 +430,15 @@ html:has(dialog[open]) {
 .lv-walk li[data-done="true"] .lv-walk__n {
   background: var(--ready);
   color: var(--lit);
+}
+
+.lv-capped {
+  margin-bottom: 24px;
+  padding: 14px 18px;
+  border: 1.5px solid var(--sun);
+  border-radius: var(--radius-m);
+  background: rgb(255 194 26 / 0.12);
+  font-size: var(--step-0);
 }
 
 .lv-offline {

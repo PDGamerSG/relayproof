@@ -284,7 +284,7 @@ export function Report({
   }
 
   const t = summary.thresholds;
-  const gateway = conn.mode === "trial" ? "hosted demo" : conn.label;
+  const gateway = conn.mode === "trial" ? "hosted demo" : conn.mode === "recorded" ? "hosted demo (recorded run)" : conn.label;
   const markdown = () => toMarkdown(facts, summary, gateway, volume);
   const slug = `${pair.candidate.model}-vs-${pair.source.model}`.replace(/[^a-z0-9.-]+/gi, "-");
 

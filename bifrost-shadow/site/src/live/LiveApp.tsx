@@ -12,6 +12,7 @@ import { Feed } from "./Feed";
 import { JudgeCheck } from "./JudgeCheck";
 import { Performance } from "./Performance";
 import { PolicyLab } from "./PolicyLab";
+import { capturedLabel, loadSnapshot, recordedConnection } from "./recorded";
 import { useRecords, type RecordsState } from "./records";
 import { Report } from "./Report";
 import { Segments } from "./Segments";
@@ -75,6 +76,34 @@ const TAB_ICON: Record<TabId, string> = {
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
+/** Whether Live data is off (the recorded run is shown); remembered in this browser. */
+const RECORDED_KEY = "relayproof.recorded";
+
+function readRecorded(): boolean {
+  try {
+    return localStorage.getItem(RECORDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** What the header and the overview say about the recorded run. */
+interface RecordedMeta {
+  capturedAt: string;
+  upstream?: string;
+  kept: number;
+  total: number;
+}
+
+/** The next midnight UTC, when the hosted demo's daily request cap resets, in the viewer's time. */
+function capResetLabel(): string {
+  const n = new Date();
+  return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1)).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 /** Older links pointed at sections of the single-page console. */
 const LEGACY: Record<string, TabId> = { scorecards: "overview", history: "rollout" };
 
@@ -102,7 +131,12 @@ function useTab(): TabId {
 export function LiveApp() {
   const now = useNow();
   const tab = useTab();
-  const [conn, setConn] = useState<Connection>(trialConnection);
+  // Live data on: the hosted trial or a signed-in gateway. Off: the recorded run.
+  const [liveConn, setLiveConn] = useState<Connection>(trialConnection);
+  const [recordedConn] = useState<Connection>(recordedConnection);
+  const [recorded, setRecorded] = useState(readRecorded);
+  const conn = recorded ? recordedConn : liveConn;
+  const [meta, setMeta] = useState<RecordedMeta>();
   const [summary, setSummary] = useState<Summary>();
   const [rollouts, setRollouts] = useState<Rollouts>();
   const [status, setStatus] = useState<DemoStatus>();
@@ -129,7 +163,7 @@ export function LiveApp() {
   const onFailure = useCallback((err: unknown) => setFailure(errorText(err)), []);
 
   // A new connection starts from nothing: no data from the previous backend.
-  const connect = useCallback((next: Connection) => {
+  const clear = useCallback(() => {
     setSummary(undefined);
     setRollouts(undefined);
     setStatus(undefined);
@@ -137,8 +171,38 @@ export function LiveApp() {
     setFailure(undefined);
     setPromoting(undefined);
     setInspecting(undefined);
-    setConn(next);
   }, []);
+  const connect = useCallback(
+    (next: Connection) => {
+      clear();
+      setLiveConn(next);
+    },
+    [clear],
+  );
+  const setRecordedRun = useCallback(
+    (on: boolean) => {
+      clear();
+      setRecorded(on);
+      try {
+        localStorage.setItem(RECORDED_KEY, on ? "1" : "0");
+      } catch {
+        // Not remembering the choice is fine.
+      }
+    },
+    [clear],
+  );
+
+  useEffect(() => {
+    if (conn.mode !== "recorded") return;
+    let gone = false;
+    loadSnapshot().then(
+      (s) => !gone && setMeta({ capturedAt: s.captured_at, upstream: s.upstream, kept: s.newest_kept, total: s.records_total }),
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [conn]);
 
   useEffect(() => poll(() => conn.client.summary(), 3000, onSummary, onFailure), [conn, onSummary, onFailure]);
   useEffect(() => poll(() => conn.client.rollouts(), 2000, setRollouts), [conn]);
@@ -178,17 +242,28 @@ export function LiveApp() {
               <span>RelayProof</span>
             </a>
             <span className="lv-bar__tag">Live console</span>
-            <p className="lv-conn" data-state={connection} role="status" aria-live="polite">
+            <p
+              className="lv-conn"
+              data-state={conn.mode === "recorded" && connection === "live" ? "recorded" : connection}
+              role="status"
+              aria-live="polite"
+            >
               <span className="lv-conn__dot" aria-hidden="true" />
-              {connection === "live" && (
-                <>
-                  {conn.mode === "trial" ? "Hosted demo" : conn.label}, updated {ago(new Date(lastOk!).toISOString(), now)}
-                </>
-              )}
-              {connection === "connecting" && (conn.mode === "trial" ? "Waking the demo gateway" : `Connecting to ${conn.label}`)}
+              {connection === "live" &&
+                (conn.mode === "recorded" ? (
+                  <>Recorded run{meta ? `, captured ${capturedLabel(meta.capturedAt)}` : ""}</>
+                ) : (
+                  <>
+                    {conn.mode === "trial" ? "Hosted demo" : conn.label}, updated {ago(new Date(lastOk!).toISOString(), now)}
+                  </>
+                ))}
+              {connection === "connecting" &&
+                (conn.mode === "trial" ? "Waking the demo gateway" : conn.mode === "recorded" ? "Loading the recorded run" : `Connecting to ${conn.label}`)}
               {connection === "stale" && "Reconnecting"}
-              {connection === "offline" && (conn.mode === "trial" ? "Demo backend offline" : `${conn.label} offline`)}
+              {connection === "offline" &&
+                (conn.mode === "trial" ? "Demo backend offline" : conn.mode === "recorded" ? "Recorded run not loaded" : `${conn.label} offline`)}
             </p>
+            <LiveSwitch on={!recorded} onChange={(on) => setRecordedRun(!on)} />
           </div>
           <nav className="lv-tabs" aria-label="Console">
             {tabs.map((t, i) => (
@@ -238,7 +313,19 @@ export function LiveApp() {
                   {conn.mode === "trial" ? (
                     <>
                       <b>The demo backend is not answering yet.</b> {failure} The hosted demo sleeps when nobody uses it and takes about a
-                      minute to wake up. This page keeps retrying. The <a href="./">overview</a> runs a simulation that needs no backend.
+                      minute to wake up. This page keeps retrying.{" "}
+                      <button type="button" className="link" onClick={() => setRecordedRun(true)}>
+                        Show the recorded run instead
+                      </button>
+                      , or the <a href="./">overview</a>&rsquo;s simulation, which needs no backend.
+                    </>
+                  ) : conn.mode === "recorded" ? (
+                    <>
+                      <b>The recorded run could not be loaded.</b> {failure} This page keeps retrying.{" "}
+                      <button type="button" className="link" onClick={() => setRecordedRun(false)}>
+                        Turn Live data on
+                      </button>{" "}
+                      to use the hosted demo.
                     </>
                   ) : (
                     <>
@@ -249,13 +336,27 @@ export function LiveApp() {
               </div>
             )}
 
+            {conn.mode === "trial" && status?.daily_request_cap && (status.requests_today ?? 0) >= status.daily_request_cap ? (
+              <div className="wrap">
+                <div className="lv-capped" role="status">
+                  <b>The hosted demo has used all {count(status.daily_request_cap)} of today&rsquo;s requests.</b> Scorecards still load, but
+                  Ask and new traffic wait until {capResetLabel()} (midnight UTC).{" "}
+                  <button type="button" className="link" onClick={() => setRecordedRun(true)}>
+                    Show the recorded run
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
             {active === "overview" && (
               <>
                 <section className="lv-intro wrap">
                   <div>
-                    <h1 className="lv-title">Shadow traffic, live.</h1>
+                    <h1 className="lv-title">{conn.mode === "recorded" ? "Shadow traffic, recorded." : "Shadow traffic, live."}</h1>
                     <p className="lede">
-                      {conn.mode === "trial" ? (
+                      {conn.mode === "recorded" ? (
+                        <RecordedLede summary={summary} meta={meta} />
+                      ) : conn.mode === "trial" ? (
                         status?.upstream && status.upstream !== "mock" ? (
                           <>
                             A hosted Bifrost gateway with the RelayProof plugin, calling real Claude models.{" "}
@@ -276,9 +377,21 @@ export function LiveApp() {
                         </>
                       )}
                     </p>
-                    <ConnectPanel conn={conn} onConnect={connect} />
+                    {conn.mode === "recorded" ? (
+                      <div className="lv-connect">
+                        <p>
+                          <button type="button" className="btn btn--ghost btn--small" onClick={() => setRecordedRun(false)}>
+                            Turn Live data on
+                          </button>
+                        </p>
+                      </div>
+                    ) : (
+                      <ConnectPanel conn={conn} onConnect={connect} />
+                    )}
                   </div>
-                  {conn.mode === "trial" ? (
+                  {conn.mode === "recorded" ? (
+                    <RecordedTour />
+                  ) : conn.mode === "trial" ? (
                     <Walkthrough summary={summary} rollouts={rollouts} status={status} />
                   ) : (
                     <ol className="lv-walk" aria-label="On your gateway">
@@ -327,6 +440,7 @@ export function LiveApp() {
                         share={canaryShare(pair)}
                         data={data}
                         events={rollouts?.events}
+                        readOnly={conn.mode === "recorded"}
                         onPromote={() => setPromoting(pair)}
                         onInspect={() => setInspecting(pair)}
                       />
@@ -394,7 +508,18 @@ export function LiveApp() {
           </main>
 
           <footer className="lv-foot wrap small muted">
-            {conn.mode === "trial" ? (
+            {conn.mode === "recorded" ? (
+              <p>
+                Recorded run of the hosted demo: Bifrost at upstream commit ed62e4b with the shadow plugin
+                {meta?.upstream && meta.upstream !== "mock" ? ", calling real Claude models" : ""}, saved{" "}
+                {meta ? capturedLabel(meta.capturedAt) : "earlier"}.
+                {meta && meta.total > meta.kept
+                  ? ` It keeps the newest ${count(meta.kept)} of the gateway's ${count(meta.total)} comparisons, plus every disagreement.`
+                  : ""}{" "}
+                With
+                Live data off this page calls no backend, and promotion, rollback, Ask and incidents are turned off.
+              </p>
+            ) : conn.mode === "trial" ? (
               <p>
                 Trial backend: Bifrost at upstream commit ed62e4b with the shadow plugin, on Render. Its public front door exposes only the
                 shadow API and the demo controls; it resets canaries after{" "}
@@ -457,6 +582,59 @@ export function LiveApp() {
       )}
       {inspecting && <DisagreementsDialog pair={inspecting} onClose={() => setInspecting(undefined)} />}
     </ConnectionContext.Provider>
+  );
+}
+
+/** The sidebar switch: Live data on reads the hosted demo or a gateway; off reads the recorded run. */
+function LiveSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="lv-live">
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span className="lv-live__track" aria-hidden="true" />
+      <span className="lv-live__text">Live data</span>
+      <span className="lv-live__state" aria-hidden="true">
+        {on ? "On" : "Off"}
+      </span>
+    </label>
+  );
+}
+
+function RecordedLede({ summary, meta }: { summary?: Summary; meta?: RecordedMeta }) {
+  const exp = summary?.experiments[0];
+  const real = meta?.upstream && meta.upstream !== "mock";
+  return (
+    <>
+      A recorded run of the hosted Bifrost gateway with the RelayProof plugin{real ? ", on real Claude models" : ""}
+      {meta ? `, saved ${capturedLabel(meta.capturedAt)}` : ""}.{" "}
+      {exp && (
+        <>
+          <span className="model">{exp.source.model}</span> answered every request.{" "}
+          {exp.candidates.map((c) => c.model).join(" and ")} answered the same requests in its shadow, and a judge scored each pair.{" "}
+        </>
+      )}
+      Nothing on this page calls a backend while Live data is off.
+    </>
+  );
+}
+
+function RecordedTour() {
+  const steps = [
+    { text: "Read the scorecards and their verdicts.", href: "#overview" },
+    { text: "Open a comparison: both answers and the judge's reason.", href: "#comparisons" },
+    { text: "See the guard's rollbacks in the rollout history.", href: "#rollout" },
+    { text: "Print the readiness report.", href: "#report" },
+  ];
+  return (
+    <ol className="lv-walk" aria-label="In the recorded run">
+      {steps.map((s, i) => (
+        <li key={s.text}>
+          <span className="lv-walk__n num" aria-hidden="true">
+            {i + 1}
+          </span>
+          <a href={s.href}>{s.text}</a>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -538,6 +716,7 @@ function PairCard({
   share,
   data,
   events,
+  readOnly,
   onPromote,
   onInspect,
 }: {
@@ -546,6 +725,8 @@ function PairCard({
   share?: number;
   data: RecordsState;
   events?: RolloutEvent[];
+  /** The recorded run: there is no gateway to promote on. */
+  readOnly?: boolean;
   onPromote: () => void;
   onInspect: () => void;
 }) {
@@ -657,6 +838,8 @@ function PairCard({
           type="button"
           className={`btn btn--small ${pair.verdict === "ready" ? "btn--sun" : "btn--ghost"}`}
           onClick={onPromote}
+          disabled={readOnly}
+          title={readOnly ? "Turn Live data on to promote on a gateway" : undefined}
         >
           {share !== undefined ? "Change canary share" : pair.verdict === "ready" ? "Promote to canary" : "Promote with override"}
         </button>

@@ -1,5 +1,6 @@
 /**
- * Where the live console gets its data. Two ways in:
+ * Where the live console gets its data. With Live data off it reads a recorded
+ * run instead (recorded.ts). With Live data on, two ways in:
  *
  * - Trial: the hosted demo. The page calls its own origin; Vercel rewrites
  *   /api/shadow/* and /api/demo/* to the demo backend (vercel.json), whose
@@ -68,8 +69,9 @@ export interface DemoApi {
 export type GatewayAuth = { kind: "password"; username: string; password: string } | { kind: "token"; token: string };
 
 export interface Connection {
-  mode: "trial" | "gateway";
-  /** What the header shows: "hosted demo" or the gateway's host. */
+  /** "recorded" reads a saved run of the hosted demo instead of a backend (recorded.ts). */
+  mode: "trial" | "gateway" | "recorded";
+  /** What the header shows: "hosted demo", the gateway's host, or "recorded run". */
   label: string;
   base: string;
   client: ShadowClient;
