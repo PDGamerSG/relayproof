@@ -96,36 +96,36 @@ The front door is `bifrost-shadow/examples/shadow-demo/frontdoor/main.go`. Line 
 
 | Limit | Value on Render (claude mode) | How it works |
 | --- | --- | --- |
-| Requests per UTC day | 400 (`render.yaml:35-36`) | Every request the front door sends to the gateway takes one unit: live traffic, bursts, questions, the start-up seed and the replay after an outage (`:641-660`). The count starts again at UTC midnight (`:625-630`). Past the cap, bursts and questions answer 429 (`:738-742`, `:877-880`). The plugin's candidate and judge calls do not count against it; the plugin's budget caps them. In mock mode the load generator's start-up seed goes straight to the gateway and does not count either (`bifrost-shadow/deploy/entrypoint.sh:87-89`). |
-| Owner password for Live data and the cap | Off until `OWNER_TOKEN` is set (`render.yaml:37-41`) | The live console opens on a read-only view of the hosted demo's latest data (`GET /api/demo/snapshot`, `bifrost-shadow/examples/shadow-demo/frontdoor/snapshot.go`), which starts no traffic; when that route is missing it shows the saved recorded run. Turning Live data on asks for the owner password, which the backend checks (`POST /api/demo/owner`, `:468-500`; `bifrost-shadow/site/src/live/Owner.tsx`). With it, the owner bar turns the daily cap off or on (`POST /api/demo/cap`, `:441-465`). Off, nothing stops requests until the owner turns it back on or the service restarts; requests are still counted, and the plugin's $5 daily budget still limits candidate and judge calls. The password gates the page only: the demo routes stay public, so the daily cap stays the spend limit for direct calls. |
-| Background traffic only while watched | One request every 15 seconds, only within 3 minutes of the last console call (`bifrost-shadow/deploy/entrypoint.sh:41-42`) | A console call is any allowed `/api/shadow/*` call (`:363`), `GET /api/demo/status` (`:398`), `POST /api/demo/ask` (`:857`), or `POST /api/demo/incident`, which answers with the status (`:529`). The open console polls the status every 3 seconds (`bifrost-shadow/site/src/live/LiveApp.tsx:146`). With nobody watching, the loop sends nothing (`:773-775`). In mock mode `WATCHED_FOR` is unset, so traffic runs every second all the time (`:109`, `:122`), until the 400 cap from `render.yaml` stops it for the rest of the UTC day (`:776-778`). |
-| Questions per visitor | 20 per client address per hour, up to 600 characters each (`:124-125`) | Checked on `POST /api/demo/ask` (`:868-876`). The client address is the first `X-Forwarded-For` entry, or the socket address (`:1077-1089`). |
-| POST calls per visitor | 30 per client address per minute (`:113`) | Applies to every POST: promote, rollback, incident, burst and ask (`:1063-1075`). |
-| Burst size | Up to 30 requests per call, one burst at a time (`bifrost-shadow/deploy/entrypoint.sh:46`) | `POST /api/demo/traffic` refuses a second burst while one runs (`:730-737`). Mock mode allows 60 (`bifrost-shadow/deploy/entrypoint.sh:60`). |
-| Answer length | `max_tokens` 1024 and `reasoning_effort` low on the front door's requests; the judge gets `max_tokens` 2048 and effort low (`bifrost-shadow/deploy/entrypoint.sh:37-38`, `bifrost-shadow/deploy/gateway-claude.json:41`) | Added to every request the front door sends (`:826-834`). |
+| Requests per UTC day | 400 (`render.yaml:35-36`) | Every request the front door sends to the gateway takes one unit: live traffic, bursts, questions, the start-up seed and the replay after an outage (`:656-675`). The count starts again at UTC midnight (`:640-645`). Past the cap, bursts and questions answer 429 (`:753-757`, `:892-895`). The plugin's candidate and judge calls do not count against it; the plugin's budget caps them. In mock mode the load generator's start-up seed goes straight to the gateway and does not count either (`bifrost-shadow/deploy/entrypoint.sh:87-89`). |
+| Owner password for Live data and the cap | Off until `OWNER_TOKEN` is set (`render.yaml:37-41`) | The live console opens on a read-only view of the hosted demo's latest data (`GET /api/demo/snapshot`, `bifrost-shadow/examples/shadow-demo/frontdoor/snapshot.go`), which starts no traffic; when that route is missing it shows the saved recorded run. Turning Live data on asks for the owner password, which the backend checks (`POST /api/demo/owner`, `:472-515`; `bifrost-shadow/site/src/live/Owner.tsx`). With it, the owner bar turns the daily cap off or on (`POST /api/demo/cap`, `:445-469`). Off, nothing stops requests until the owner turns it back on or the service restarts; requests are still counted, and the plugin's $5 daily budget still limits candidate and judge calls. The password gates the page only: the demo routes stay public, so the daily cap stays the spend limit for direct calls. |
+| Background traffic only while watched | One request every 15 seconds, only within 3 minutes of the last console call (`bifrost-shadow/deploy/entrypoint.sh:41-42`) | A console call is any allowed `/api/shadow/*` call (`:367`), `GET /api/demo/status` (`:402`), `POST /api/demo/ask` (`:872`), or `POST /api/demo/incident`, which answers with the status (`:544`). The open console polls the status every 3 seconds (`bifrost-shadow/site/src/live/LiveApp.tsx:146`). With nobody watching, the loop sends nothing (`:788-790`). In mock mode `WATCHED_FOR` is unset, so traffic runs every second all the time (`:112`, `:125`), until the 400 cap from `render.yaml` stops it for the rest of the UTC day (`:791-793`). |
+| Questions per visitor | 20 per client address per hour, up to 600 characters each (`:127-128`) | Checked on `POST /api/demo/ask` (`:883-891`). The client address is the first `X-Forwarded-For` entry, or the socket address (`:1092-1104`). |
+| POST calls per visitor | 30 per client address per minute (`:116`) | Applies to every POST: promote, rollback, incident, burst and ask (`:1078-1090`). |
+| Burst size | Up to 30 requests per call, one burst at a time (`bifrost-shadow/deploy/entrypoint.sh:46`) | `POST /api/demo/traffic` refuses a second burst while one runs (`:745-752`). Mock mode allows 60 (`bifrost-shadow/deploy/entrypoint.sh:60`). |
+| Answer length | `max_tokens` 1024 and `reasoning_effort` low on the front door's requests; the judge gets `max_tokens` 2048 and effort low (`bifrost-shadow/deploy/entrypoint.sh:37-38`, `bifrost-shadow/deploy/gateway-claude.json:41`) | Added to every request the front door sends (`:841-849`). |
 | Plugin daily budget | $5 per UTC day (`bifrost-shadow/deploy/gateway-claude.json:45`) | Caps candidate and judge spend; primary calls are not in it. Mock mode allows $50 (`bifrost-shadow/deploy/gateway.json:45`). |
 
 The demo returns to its starting point on its own:
 
-- A simulated outage clears after `INCIDENT_TTL`, 3 minutes (`render.yaml:44-45`, `:557-570`).
-- When the last outage clears, the front door waits `RESET_AFTER_INCIDENT` (20 seconds), deletes the records and replays `SEED` requests, 40 in claude mode. Spend, canaries and the rollout log are kept (`:546-555`, `:598-623`, `bifrost-shadow/deploy/entrypoint.sh:43`).
-- The janitor checks every 30 seconds and rolls back any canary live longer than `CANARY_TTL`, 30 minutes (`render.yaml:42-43`, `:981-1031`).
-- At start, in claude mode, the front door sends `SEED` (40) requests if the gateway has no completed comparisons yet (`:662-686`, `bifrost-shadow/deploy/entrypoint.sh:69-70`).
+- A simulated outage clears after `INCIDENT_TTL`, 3 minutes (`render.yaml:44-45`, `:572-585`).
+- When the last outage clears, the front door waits `RESET_AFTER_INCIDENT` (20 seconds), deletes the records and replays `SEED` requests, 40 in claude mode. Spend, canaries and the rollout log are kept (`:561-570`, `:613-638`, `bifrost-shadow/deploy/entrypoint.sh:43`).
+- The janitor checks every 30 seconds and rolls back any canary live longer than `CANARY_TTL`, 30 minutes (`render.yaml:42-43`, `:996-1046`).
+- At start, in claude mode, the front door sends `SEED` (40) requests if the gateway has no completed comparisons yet (`:677-701`, `bifrost-shadow/deploy/entrypoint.sh:69-70`).
 
 The `bifrost-shadow/README.md` "Try it live" section describes the same caps (`bifrost-shadow/README.md:32-40`).
 
 ## Check a deploy
 
-1. In the Render dashboard, confirm the deploy finished and the health check passes. `/healthz` answers `ok` only when the gateway's `/health` answers 200, and it does not count as a console visit (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:335-356`).
-2. Read the demo status once and check `upstream`: `anthropic` in claude mode, `mock` in mock mode (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:427`, `bifrost-shadow/deploy/entrypoint.sh:35`, `bifrost-shadow/deploy/entrypoint.sh:56`).
+1. In the Render dashboard, confirm the deploy finished and the health check passes. `/healthz` answers `ok` only when the gateway's `/health` answers 200, and it does not count as a console visit (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:339-360`).
+2. Read the demo status once and check `upstream`: `anthropic` in claude mode, `mock` in mock mode (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:431`, `bifrost-shadow/deploy/entrypoint.sh:35`, `bifrost-shadow/deploy/entrypoint.sh:56`).
 
    ```bash
    curl -s https://relayproof.pallabdas.me/api/demo/status \
      | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["upstream"], d["primary_model"], d["requests_today"], d["daily_request_cap"], d["live_traffic_only_when_watched"])'
    ```
 
-   Expect `anthropic claude-opus-5-5 <n> 400 True` in claude mode. This call counts as a console visit (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:398`), so in claude mode it starts paid background traffic for 3 minutes: about 12 requests, each shadowed to two candidates and judged twice. Do not poll it.
-3. Optionally confirm the route boundary. The front door refuses these calls before forwarding anything, and they do not count as a console visit (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:324-331`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:359-362`):
+   Expect `anthropic claude-opus-5-5 <n> 400 True` in claude mode. This call counts as a console visit (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:402`), so in claude mode it starts paid background traffic for 3 minutes: about 12 requests, each shadowed to two candidates and judged twice. Do not poll it.
+3. Optionally confirm the route boundary. The front door refuses these calls before forwarding anything, and they do not count as a console visit (`bifrost-shadow/examples/shadow-demo/frontdoor/main.go:328-335`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:363-366`):
 
    ```bash
    curl -s -o /dev/null -w '%{http_code}\n' -X DELETE https://relayproof.pallabdas.me/api/shadow/records   # 403: reset is not exposed
@@ -171,14 +171,14 @@ Lines worth searching for:
 | `relayproof-demo: gateway did not become healthy` | The gateway missed `BOOT_TIMEOUT`; the container exits | `bifrost-shadow/deploy/entrypoint.sh:79-81` |
 | `relayproof-demo: seeding failed` | The mock-mode load generator failed | `bifrost-shadow/deploy/entrypoint.sh:88` |
 | `relayproof-demo: a demo process exited` | One process died; the container exits so Render restarts it | `bifrost-shadow/deploy/entrypoint.sh:92` |
-| `frontdoor: listening on` | The front door is up, with its live traffic interval | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:156` |
-| `frontdoor: gateway:` | The front door could not reach the gateway; visitors get 502 | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:286-288` |
-| `frontdoor: seeding` | Start-up seed in claude mode | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:684` |
-| `frontdoor: incident on` | An outage was set or cleared | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:548`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:572` |
-| `frontdoor: scorecards cleared after the incident` | The post-outage reset and replay started | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:621` |
-| `frontdoor: rolled back` | The janitor ended a canary after `CANARY_TTL` | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:1028` |
-| `frontdoor: janitor:`, `frontdoor: reset:`, `frontdoor: clearing incident` | A janitor, reset or incident call to the gateway failed | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:995`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:614`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:567` |
-| `frontdoor: ignoring` | A duration variable could not be read; the default applies | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:187` |
+| `frontdoor: listening on` | The front door is up, with its live traffic interval | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:159` |
+| `frontdoor: gateway:` | The front door could not reach the gateway; visitors get 502 | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:289-291` |
+| `frontdoor: seeding` | Start-up seed in claude mode | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:699` |
+| `frontdoor: incident on` | An outage was set or cleared | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:563`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:587` |
+| `frontdoor: scorecards cleared after the incident` | The post-outage reset and replay started | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:636` |
+| `frontdoor: rolled back` | The janitor ended a canary after `CANARY_TTL` | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:1043` |
+| `frontdoor: janitor:`, `frontdoor: reset:`, `frontdoor: clearing incident` | A janitor, reset or incident call to the gateway failed | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:1010`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:629`, `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:582` |
+| `frontdoor: ignoring` | A duration variable could not be read; the default applies | `bifrost-shadow/examples/shadow-demo/frontdoor/main.go:190` |
 | `faultproxy: incident:` | The fault proxy's failure share for a model changed | `bifrost-shadow/examples/shadow-demo/faultproxy/main.go:122` |
 | `faultproxy: upstream:` | The fault proxy could not reach Anthropic | `bifrost-shadow/examples/shadow-demo/faultproxy/main.go:61` |
 
