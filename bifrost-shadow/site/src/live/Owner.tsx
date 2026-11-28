@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Dialog } from "../components/Dialog";
-import { errorText, trialConnection, useConnection, type DemoStatus } from "./backend";
+import { errorText, TRIAL_BASE, trialConnection, useConnection, type DemoStatus } from "./backend";
 import type { Notify } from "./LiveApp";
 import { ShadowApiError } from "./shadowClient";
 
@@ -26,6 +26,18 @@ export function writeOwnerToken(token: string) {
   } catch {
     // Storage blocked: the owner types the password again next time.
   }
+}
+
+/**
+ * Tells the hosted demo the owner stopped watching, so its background traffic
+ * stops now instead of minutes later. keepalive lets it finish while the page
+ * closes. Failures are ignored: the traffic then stops on its own timer.
+ */
+export function unwatchHosted(token: string, keepalive = false): Promise<void> {
+  return fetch(`${TRIAL_BASE}/api/demo/unwatch`, { method: "POST", headers: { "X-Owner-Token": token }, keepalive }).then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
 function passwordError(err: unknown): string {

@@ -3,7 +3,7 @@ import { LINKS } from "../data/site";
 import { Mark } from "../components/Icons";
 import { ago, ConnectionContext, count, errorText, modelId, ms, pct, trialConnection, type Connection, type DemoStatus } from "./backend";
 import { AskPanel } from "./Ask";
-import { LivePasswordDialog, OwnerBar, readOwnerToken, writeOwnerToken } from "./Owner";
+import { LivePasswordDialog, OwnerBar, readOwnerToken, unwatchHosted, writeOwnerToken } from "./Owner";
 import { CommandPalette } from "./CommandPalette";
 import { ConnectPanel } from "./Connect";
 import { DisagreementsDialog, PromoteDialog } from "./Dialogs";
@@ -212,13 +212,35 @@ export function LiveApp() {
   );
   const lock = useCallback(
     (reason?: string) => {
+      // A refused password cannot stop the traffic; a manual lock can.
+      if (!reason && ownerToken) void unwatchHosted(ownerToken);
       writeOwnerToken("");
       setOwnerToken("");
       setRecordedRun(true);
       notify(reason ? "error" : "ok", reason ?? "Live data is locked. This browser no longer holds the password.");
     },
-    [setRecordedRun, notify],
+    [ownerToken, setRecordedRun, notify],
   );
+
+  // Live data off: the hosted demo stops its background traffic now, so no new
+  // data comes in until Live data is on again. The short wait lets polls already
+  // on the wire land first, since each one counts as watching.
+  const wasLive = useRef(!recorded);
+  useEffect(() => {
+    if (recorded && wasLive.current && ownerToken) {
+      wasLive.current = false;
+      const id = setTimeout(() => void unwatchHosted(ownerToken), 1500);
+      return () => clearTimeout(id);
+    }
+    wasLive.current = !recorded;
+  }, [recorded, ownerToken]);
+  // Closing or leaving the page with Live data on does the same.
+  useEffect(() => {
+    if (recorded || liveConn.mode !== "trial" || !ownerToken) return;
+    const onHide = () => void unwatchHosted(ownerToken, true);
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [recorded, liveConn, ownerToken]);
 
   useEffect(() => {
     if (conn.mode !== "recorded") return;
