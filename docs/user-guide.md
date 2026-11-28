@@ -107,6 +107,19 @@ A note under the cards says sampling is random, so the numbers move between runs
 
 Under the brand, a status line reads, for example, "Hosted demo, updated 3 s ago", "Waking the demo gateway", "Reconnecting" or "Demo backend offline" (`bifrost-shadow/site/src/live/LiveApp.tsx:181-191`). If the backend stops answering, a banner says so and the page keeps retrying (`bifrost-shadow/site/src/live/LiveApp.tsx:235-250`).
 
+### Live data switch: the recorded run
+
+Under the status line, a **Live data** switch chooses where the console reads from (`bifrost-shadow/site/src/live/LiveApp.tsx`). The choice is kept in this browser's local storage under `relayproof.recorded`, and new visitors start with it on.
+
+- **On** is the console as described below: the hosted trial, or your own gateway once signed in.
+- **Off** shows a recorded run of the hosted demo on real Claude models, saved in `bifrost-shadow/site/public/recorded/snapshot.json`. The page then calls no backend at all: the console's usual client answers every read from that file (`bifrost-shadow/site/src/live/recorded.ts`), so the scorecards, trends, Comparisons, Performance, Judge check, Policy lab, Report, rollout history and downloads all work. The status line reads "Recorded run, captured" and the time, and the heading reads "Shadow traffic, recorded."
+
+With the switch off, the Ask tab, the incident controls, **Promote to canary** and **Roll back now** are turned off, because there is no gateway to act on. The file keeps the newest 500 comparisons, as the console loads them, plus every older disagreement and candidate error, so **View N disagreements** lists all N.
+
+The console offers the recorded run on its own in two cases: when the demo backend is offline, and when the hosted demo has used its daily request cap, which a banner reports with the time it resets.
+
+To refresh the recorded run, run `node scripts/capture-snapshot.mjs <backend>` from `bifrost-shadow/site`. It only reads, but against the hosted demo any `/api/shadow` call counts as someone watching and starts paid background traffic for a few minutes, unless the day's cap is already used up, so prefer a local backend. Read the prompts in the new file before committing it: Ask questions from the public demo are stored there too.
+
 ### Two ways in: Trial and Sign in
 
 Overview starts with a choice between **Trial** and **Sign in** (`bifrost-shadow/site/src/live/Connect.tsx:85-115`). Switching starts from nothing: no data from the previous backend is kept (`bifrost-shadow/site/src/live/LiveApp.tsx:131-141`).

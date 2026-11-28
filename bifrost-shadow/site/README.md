@@ -29,6 +29,12 @@ Vite, React and TypeScript. Styles are plain CSS, one file per component, with t
   exists. The gateway must list this site's origin in `client.allowed_origins`; from the https
   site, use an https gateway or `localhost`.
 
+Both need **Live data** on, the switch under the status line. Turned off, the console shows a
+recorded run of the hosted demo from `public/recorded/snapshot.json` and calls no backend
+(`src/live/recorded.ts` answers the client's reads from the file). Use it when the hosted demo is
+offline or has used its daily request cap. `node scripts/capture-snapshot.mjs <backend>` refreshes
+the file; against the hosted demo it starts paid background traffic unless the cap is used up.
+
 The console is split into tabs kept in the URL hash, so each can be linked:
 
 Tabs are grouped by the job: watch, decide, act. Each is kept in the URL hash, so it can be
