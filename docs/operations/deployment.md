@@ -156,7 +156,7 @@ The `bifrost-shadow/README.md` "Try it live" section describes the same caps (`b
 | `backend` ("Plugin, gateway API and key-free demo") | On Go 1.27: `setup.sh` with `SKIP_UI=1` (clone, overlay, patches, plugin and handler tests, gateway build); the plugin tests with the race detector, twice, with coverage; the gateway handler and schema tests with the race detector; `go vet` on the plugin, the handlers and the demo module, plus `go test ./...` in the demo module, which covers the front door, fault proxy and load generator; then the key-free `run.sh` demo against the built gateway. | `.github/workflows/shadow.yml:16-46` |
 | `client` ("TypeScript client") | On Node 22: a strict TypeScript 5.6.3 typecheck of `bifrost-shadow/api/client/shadowClient.ts`, and a check that the site's copy is identical. | `.github/workflows/shadow.yml:48-60` |
 
-CI does not deploy anything, does not build the Docker image and does not build the site.
+CI does not deploy anything and does not build the Docker image. Its `site` job typechecks and builds the site but does not deploy it.
 
 ## Logs
 

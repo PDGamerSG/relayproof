@@ -137,7 +137,7 @@ One workflow, `.github/workflows/shadow.yml`, named `bifrost-shadow`.
 
 A new run cancels a running one for the same ref (`.github/workflows/shadow.yml:11-13`). Changes outside those paths, such as the repository README or `docs/`, start no run.
 
-**Job `backend`**, "Plugin, gateway API and key-free demo", on `ubuntu-latest` with a 45-minute limit (`.github/workflows/shadow.yml:16-46`):
+**Job `backend`**, "Plugin, gateway API and key-free demo", on `ubuntu-latest` with a 45-minute limit (`.github/workflows/shadow.yml`):
 
 1. Check out, and install Go `1.27.x` without the module cache.
 2. `SKIP_UI=1 bifrost-shadow/scripts/setup.sh`: clone upstream at `ed62e4b`, overlay, apply the five patches, write `go.work`, run the plugin tests and the handler and schema tests once without `-race` (`bifrost-shadow/scripts/setup.sh:80-82`), and build the gateway.
@@ -145,18 +145,26 @@ A new run cancels a running one for the same ref (`.github/workflows/shadow.yml:
 4. Handler and schema tests: `go test -race -count=2 -run 'Shadow|CELOverlap' ./bifrost-http/handlers/ ./bifrost-http/lib/` in `bifrost/transports`.
 5. Vet: the plugin, the gateway's `handlers`, `lib` and `server` packages, then `GOWORK=off go vet ./... && GOWORK=off go test ./...` for the demo tools.
 6. The key-free demo: `BIFROST_BIN="$PWD/bifrost/tmp/bifrost-http" ./bifrost/examples/shadow-demo/run.sh`.
+7. Dashboard helpers: Node 26, `npm ci`, then `npx vitest run lib/utils/shadow.test.ts` in `bifrost/ui`.
 
-**Job `client`**, "TypeScript client", on `ubuntu-latest` with a 10-minute limit and Node 22 (`.github/workflows/shadow.yml:48-60`):
+**Job `client`**, "TypeScript client", on `ubuntu-latest` with a 10-minute limit and Node 22 (`.github/workflows/shadow.yml`):
 
 1. Strict typecheck of `bifrost-shadow/api/client/shadowClient.ts` with `typescript@5.6.3`.
 2. `cmp` of `bifrost-shadow/api/client/shadowClient.ts` with `bifrost-shadow/site/src/live/shadowClient.ts`.
 
-CI does not run the dashboard's Vitest or Playwright suites, its typecheck, its i18n check or its build (`SKIP_UI=1`). It does not build or typecheck the site, run the benchmarks, build the Docker image in `bifrost-shadow/deploy/`, or start `dev.sh`.
+**Job `site`**, "Site typecheck and build", on `ubuntu-latest` with a 10-minute limit, Node 22 and pnpm 10:
+
+1. `pnpm install --frozen-lockfile` in `bifrost-shadow/site`.
+2. `pnpm build`, which is `tsc --noEmit && vite build`.
+
+`scripts/verify.sh` runs the backend, client and site checks above on a local machine in one command.
+
+CI does not run the dashboard's Playwright suite, its typecheck, its i18n check or its build (`SKIP_UI=1`). It does not run the benchmarks, build the Docker image in `bifrost-shadow/deploy/`, or start `dev.sh`.
 
 ## Not tested yet
 
-- **The dashboard in CI.** The Vitest helpers, the Playwright suite, `npm run typecheck`, the i18n check and the dashboard build ran only by hand (`bifrost-shadow/TESTING.md:175-178`, `bifrost-shadow/TESTING.md:320-366`). A change under `bifrost-shadow/ui/` or `bifrost-shadow/tests/` that breaks them still passes CI.
-- **The site.** It has no unit tests and CI does not typecheck or build it. A type error first shows up in the Vercel build (`bifrost-shadow/site/vercel.json:4-5`). The statistics it reimplements (`bifrost-shadow/site/src/lib/stats.ts`, `bifrost-shadow/site/src/live/policy.ts`, `bifrost-shadow/site/src/live/judgeStats.ts`) and the config builder that mirrors the plugin's validation (`bifrost-shadow/site/src/live/configBuilder.ts`) have no tests that compare them with the Go code. The site README asks for manual updates when the plugin's rules change (`bifrost-shadow/site/README.md:64-78`).
+- **The dashboard in CI.** The Playwright suite, `npm run typecheck`, the i18n check and the dashboard build ran only by hand (`bifrost-shadow/TESTING.md:175-178`, `bifrost-shadow/TESTING.md:320-366`). A change under `bifrost-shadow/ui/` or `bifrost-shadow/tests/` that breaks them still passes CI.
+- **The site.** It has no unit tests. CI typechecks and builds it (job `site`). The statistics it reimplements (`bifrost-shadow/site/src/lib/stats.ts`, `bifrost-shadow/site/src/live/policy.ts`, `bifrost-shadow/site/src/live/judgeStats.ts`) and the config builder that mirrors the plugin's validation (`bifrost-shadow/site/src/live/configBuilder.ts`) have no tests that compare them with the Go code. The site README asks for manual updates when the plugin's rules change (`bifrost-shadow/site/README.md:64-78`).
 - **The live console in a browser.** No automated browser test covers `/live`. Its checks are manual entries in the log (`bifrost-shadow/TESTING.md:54-72`). Signing in from the hosted page to a gateway on `localhost` was not verified in a browser (`bifrost-shadow/TESTING.md:71`).
 - **The client against a live gateway.** CI typechecks the client but never calls a gateway with it. The 14-check run against a gateway was manual (`bifrost-shadow/TESTING.md:89`), and so was the field-by-field check of `bifrost-shadow/api/openapi.yaml` against live responses (`bifrost-shadow/TESTING.md:88`).
 - **Two TypeScript versions.** CI checks the client with TypeScript 5.6.3 (`.github/workflows/shadow.yml:58`), while the site compiles the same file with TypeScript `^7.0.2` (`bifrost-shadow/site/package.json:23`). Only the site's compiler is tested for the copy the console ships, and only on Vercel.

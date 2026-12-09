@@ -7,6 +7,8 @@
 
 Live link: [relayproof.pallabdas.me](https://relayproof.pallabdas.me/)
 
+Judging? Start with the [judge guide](JUDGING.md): each scoring area mapped to a command, a file and the expected result. `scripts/verify.sh` runs every CI check from a clean checkout.
+
 <p align="center">
   <img src="docs/images/hero.png" width="760"
        alt="RelayProof landing page: the headline 'Prove a cheaper model is good enough before you switch.', buttons to open the live console and view the source, and a real request from the hosted gateway with the answer the user got from claude-opus-5-5 and two shadow answers from claude-sonnet-5-5 and claude-haiku-5-5, both marked Pass">
@@ -127,7 +129,7 @@ The console needs a backend on port 10000. Build and run the hosted demo's conta
 
 ### Checks
 
-After `setup.sh`, from the repository root:
+Run every check below with one command: `scripts/verify.sh`. Or, after `setup.sh`, from the repository root:
 
 ```bash
 (cd bifrost/plugins/shadow && go test -race -count=2 -cover ./...)
@@ -139,7 +141,7 @@ npx --yes -p typescript@5.6.3 tsc --noEmit --strict --target es2022 --module esn
 (cd bifrost-shadow/site && pnpm build)
 ```
 
-CI (`.github/workflows/shadow.yml`) runs on pushes to `main` and on pull requests that touch `bifrost-shadow/`, `render.yaml`, `.dockerignore` or the workflow. The backend job runs `setup.sh` on a clean checkout, the race tests, `go vet` and the full key-free demo through a real gateway. The client job typechecks the TypeScript client in strict mode and checks that the site's copy of it matches. CI does not build the site or run the dashboard's vitest and Playwright suites. [The test plan](docs/testing/test-plan.md) lists every check.
+CI (`.github/workflows/shadow.yml`) runs on pushes to `main` and on pull requests that touch `bifrost-shadow/`, `render.yaml`, `.dockerignore` or the workflow. The backend job runs `setup.sh` on a clean checkout, the race tests, `go vet` and the full key-free demo through a real gateway. The backend job also runs the dashboard page's vitest suite. The client job typechecks the TypeScript client in strict mode and checks that the site's copy of it matches. The site job typechecks and builds the site. The dashboard's Playwright suite needs a running gateway with a browser and is run by hand (results in `bifrost-shadow/TESTING.md`). [The test plan](docs/testing/test-plan.md) lists every check.
 
 ### Deploy
 
@@ -161,6 +163,9 @@ The site is a Vercel project deployed with the Vercel CLI from `bifrost-shadow/s
 | `bifrost-shadow/docs/features/shadow-traffic.mdx` | The feature reference written for the Bifrost docs |
 | `render.yaml` | The Render Blueprint for the hosted backend |
 | `.github/workflows/shadow.yml` | CI |
+| `scripts/verify.sh` | Runs every CI check from a clean checkout |
+| `.env.example` | Every environment variable the container, the site and the scripts read |
+| `JUDGING.md` | Judging areas mapped to commands, files and expected results |
 | `docs/` | The documentation listed below |
 | `research/` | Archive of the earlier research and plan, made before this project was chosen. See [its README](research/README.md) |
 
@@ -188,8 +193,8 @@ The site is a Vercel project deployed with the Vercel CLI from `bifrost-shadow/s
 - The Shadow Traffic page for Bifrost's own dashboard predates server-side promotion and writes the routing rule directly through the routing-rules API, so a canary promoted there skips the readiness gate, the rollout log and the canary guard. Use the live console or `POST /api/shadow/promote` instead.
 - The hosted demo's front door sends at most 400 requests to the gateway per UTC day and takes 20 questions per hour from each client address; the candidate and judge calls each request triggers fall under the plugin's $5 daily budget instead. The request counter lives in memory, so a restart resets it, and the per-address limit trusts the `X-Forwarded-For` header.
 - Sampling and the demo's simulated incident are random, so the demo's numbers change between runs.
-- CI does not build the site or run the dashboard's vitest and Playwright suites.
+- CI does not run the dashboard's Playwright suite; it is run by hand against a live gateway.
 
 ## License
 
-The repository has no license file, so no license is granted for its own code yet. The upstream Bifrost code that `setup.sh` downloads is Apache-2.0. Third-party code and fonts the project uses are listed in the [third-party notices](THIRD_PARTY_NOTICES.md).
+Apache-2.0, the same license as upstream Bifrost. See [`LICENSE`](LICENSE). Third-party code and fonts the project uses are listed in the [third-party notices](THIRD_PARTY_NOTICES.md).

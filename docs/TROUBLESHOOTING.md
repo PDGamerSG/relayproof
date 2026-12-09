@@ -211,7 +211,7 @@ npx --yes -p typescript@5.6.3 tsc --noEmit --strict --target es2022 --module esn
 
 ### A site change passes CI but breaks the Vercel build
 
-CI does not build the site (`.github/workflows/shadow.yml:15-60`). Vercel does, with `pnpm install --frozen-lockfile` and then `pnpm build`, which is `tsc --noEmit && vite build` (`bifrost-shadow/site/vercel.json:4-6`, `bifrost-shadow/site/package.json:8`). A type error, or a `package.json` change without a matching `pnpm-lock.yaml`, fails the deploy. Check locally first:
+CI builds the site in its `site` job, and Vercel builds it again on deploy, with `pnpm install --frozen-lockfile` and then `pnpm build`, which is `tsc --noEmit && vite build` (`bifrost-shadow/site/vercel.json:4-6`, `bifrost-shadow/site/package.json:8`). A type error, or a `package.json` change without a matching `pnpm-lock.yaml`, fails the deploy. Check locally first:
 
 ```bash
 cd bifrost-shadow/site

@@ -9,6 +9,7 @@ Where to find each part of the RelayProof documentation. Everything here describ
 | [README](../README.md) | What RelayProof is, the team, the live link, how it works and the quick start |
 | [User guide](user-guide.md) | The landing page, each tab of the live console, and the dashboard page |
 | [Troubleshooting](TROUBLESHOOTING.md) | Build, demo and console problems and their fixes |
+| [Judge guide](../JUDGING.md) | Every scoring area mapped to a command, a file and the expected result |
 
 ## Suggested reading order
 
@@ -41,16 +42,8 @@ Where to find each part of the RelayProof documentation. Everything here describ
 | [Site README](../bifrost-shadow/site/README.md) | The landing page, the console's tabs, and where the site's numbers come from |
 | [Feature reference](../bifrost-shadow/docs/features/shadow-traffic.mdx) | The plugin's full configuration reference, written for the Bifrost docs |
 | [Upstream PR draft](../bifrost-shadow/UPSTREAM_PR.md) | The pull request text for contributing the plugin upstream |
-| [Submission draft](../bifrost-shadow/SUBMISSION.md) | A draft of the hackathon submission text |
+| [Submission](../bifrost-shadow/SUBMISSION.md) | The hackathon submission text, track choice and demo script |
 
 ## Archive
 
-These files describe an earlier plan that was researched on 10 November 2026 and not built. They are kept as a record. [The research archive README](../research/README.md) explains them.
-
-| Document | What it covers |
-| --- | --- |
-| [Technical design](TECHNICAL_DESIGN.md) | The earlier plan's architecture |
-| [Evaluation and demo](EVALUATION_AND_DEMO.md) | The earlier plan's scenarios and demo script |
-| [Submission draft](SUBMISSION_DRAFT.md) | The earlier plan's submission copy |
-| [Product specification](superpowers/specs/2026-11-10-relayproof-design.md) | The earlier plan's product spec |
-| [Implementation plan](superpowers/plans/2026-11-10-relayproof.md) | The earlier plan's task list |
+The plan researched on 10 November 2026, before the build, is in [`research/`](../research/README.md). It describes work that was not built and is kept only as a record.
