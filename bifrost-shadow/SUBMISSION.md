@@ -1,8 +1,7 @@
 # Bifrost Shadow: hackathon submission
 
-**Status: draft.** Nothing has been submitted, published or posted. The public repository does
-not exist yet; creating it needs the team's explicit go-ahead. Every number below comes from
-[`README.md`](README.md) or [`TESTING.md`](TESTING.md). Open items are marked `TODO`.
+Every number below comes from [`README.md`](README.md) or [`TESTING.md`](TESTING.md). For a
+command-by-command check of each judging area, use the [judge guide](../JUDGING.md).
 
 ## At a glance
 
@@ -12,7 +11,7 @@ not exist yet; creating it needs the team's explicit go-ahead. Every number belo
 | Event | Geek Room Global AI Hackathon 2026 (HackCulture), Bifrost track |
 | Category | AI Agents & Intelligent Systems (every problem statement of the event sits in this category) |
 | Theme to select | **Open-Source Bifrost Gateway** (Problem Statement 04, "Build a Feature the Open-Source Gateway Is Missing"). No Tavily integration, so leave the optional Tavily checkbox unticked |
-| Team | vulcan, two members. TODO: member names and roles as they should appear in the submission |
+| Team | Vulcan: Aditya Arnav and Pallab Das |
 | Base | `maximhq/bifrost@ed62e4b`, applied by one script (`scripts/setup.sh`) |
 | Live demo | <https://relayproof.pallabdas.me/live> (console: trial on the hosted gateway, or sign in to your own) and <https://relayproof.pallabdas.me> (overview). Backend on Render, site on Vercel |
 | Prototype deadline | 15 November 2026, 11:59 PM as displayed in the event dashboard. Internal cutoff: 15 November, 6 PM IST |
@@ -125,8 +124,8 @@ with the dashboard took 846 s in a fresh container.
 
 - Timed in a fresh container with an empty Go module cache: `setup.sh` with `SKIP_UI=1` took
   524 s and `run.sh` 231 s (`TESTING.md`, "Clean setup from upstream").
-- TODO: decide whether to attach prebuilt gateway binaries to a release of the public
-  repository. None are published today.
+- No prebuilt gateway binaries are published. `setup.sh` builds the gateway from the pinned
+  upstream commit.
 
 To look at the dashboard, keep a gateway running by hand (`run.sh` stops its gateway when it
 exits). Follow "Run the pieces by hand" in
@@ -234,8 +233,9 @@ of AI, user experience, and scalability or potential. No weights were published.
   page predates it and still creates rules through the routing-rules API, warning for
   candidates that are not ready.
 - Canary health and the rollout log are per gateway node.
-- All recorded end-to-end runs use the deterministic mock upstream. No run against real provider
-  APIs is recorded in `TESTING.md`. TODO: record one small real-provider run before submission.
+- The repeatable end-to-end runs (`run.sh`, CI) use the deterministic mock upstream. One run on
+  real Claude models through the hosted backend is recorded in `TESTING.md` ("Real Claude
+  models"); real-model numbers change between runs.
 - The request-path figures are microbenchmarks (one parallel benchmark covers contention on
   the unsampled path). Gateway latency under load with the plugin enabled has not been
   measured.
@@ -243,7 +243,7 @@ of AI, user experience, and scalability or potential. No weights were published.
 ## Submission checklist
 
 - [x] Public repository: <https://github.com/PDGamerSG/relayproof> (public since 13 November).
-  TODO: choose a license (upstream Bifrost is Apache-2.0).
+  Licensed under Apache-2.0, the same license as upstream Bifrost ([`LICENSE`](../LICENSE)).
 - [x] Deployment: console and overview on Vercel, demo backend on Render (`render.yaml`,
   `deploy/`).
 - [x] Detailed README: [`README.md`](README.md).
@@ -253,16 +253,13 @@ of AI, user experience, and scalability or potential. No weights were published.
 - [x] Feature docs: [`docs/features/shadow-traffic.mdx`](docs/features/shadow-traffic.mdx).
 - [x] Working prototype: `run.sh` passed six consecutive runs and a run from a clean upstream
   build (`TESTING.md`).
-- [ ] Demo video. To record, following the script above. TODO: link.
-- [ ] Pitch deck. Outline below. TODO: build and link.
+- [x] Demo script: "Three-minute live demo script" above, runnable on the hosted console.
+- [x] Pitch outline: "Pitch deck outline" below.
 - [x] Dashboard E2E tests (Playwright): `tests/e2e/features/shadow-traffic/`, results in
   `TESTING.md`.
 - [ ] Upstream pull request. Draft in [`UPSTREAM_PR.md`](UPSTREAM_PR.md); not posted.
-- [ ] Leader checks the portal countdown and timezone, and inspects any existing submission
-  record before replacing it.
-- [ ] Leader submits the form, then confirms the receipt. The event rules ask that the use of AI
-  tools be clearly mentioned in the submission: state that AI coding assistants were used in
-  development, alongside the LLM judge and embeddings the feature itself uses.
+- [x] Use of AI tools: AI coding assistants were used in development, alongside the LLM judge and
+  embeddings the feature itself uses.
 
 ## Pitch deck outline
 
@@ -288,4 +285,4 @@ of AI, user experience, and scalability or potential. No weights were published.
    bugs found by testing, review and E2E each fixed with a regression test, on top of
    `ed62e4b` with one script.
 11. **Limits and next steps.** Chat completions only, per-node records, mock-only runs so far;
-    links to the repository and the video (TODO).
+    links to the repository and the live console.

@@ -1,7 +1,7 @@
 # Research archive: the first RelayProof plan
 
-> This folder, the planning files in `../docs/` (`TECHNICAL_DESIGN.md`, `EVALUATION_AND_DEMO.md`,
-> `SUBMISSION_DRAFT.md` and the `superpowers/` spec and plan) and `../CLAUDE_HANDOFF.md` are kept
+> This folder, including the planning files in `earlier-plan/` (`TECHNICAL_DESIGN.md`,
+> `EVALUATION_AND_DEMO.md` and the `superpowers/` spec and plan), is kept
 > as a record of the research done on 10 November 2026, before the build started. The section below
 > was the repository README at that time. It is historical: the project that was built is in
 > `../bifrost-shadow/` and is described in the [repository README](../README.md). Some instructions
@@ -15,21 +15,17 @@
 
 Research date: **10 November 2026**. This directory contains a specification and implementation plan, **not an implemented application**. Proposed features, budgets, scores, and milestones below are design decisions, not measured product results.
 
-Private repository: **[PDGamerSG/relayproof](https://github.com/PDGamerSG/relayproof)**. It retains the research and sanitized source archive for the implementation handoff. Keep this repository private. Build the application in the `relayproof/` subdirectory without a nested Git repository; prepare a separate clean public application repository when publication is authorized.
 
 
-## Start here in the morning
-
-Give Claude **[CLAUDE_HANDOFF.md](../CLAUDE_HANDOFF.md)** with this whole directory available. It provides the exact reading order, decisions, build sequence, and acceptance conditions. No further idea selection is needed.
+## Documents
 
 | Document | Purpose |
 |---|---|
 | [Recommendation and research](RECOMMENDATION.md) | Event facts, company and staff work, competitors, rejected alternatives, reasoning |
-| [Product specification](../docs/superpowers/specs/2026-11-10-relayproof-design.md) | Users, complete workflow, features, priorities, UX, release requirements |
-| [Technical design](../docs/TECHNICAL_DESIGN.md) | Architecture, protocols, data structures, algorithms, persistence, APIs, security |
-| [Implementation plan](../docs/superpowers/plans/2026-11-10-relayproof.md) | Ordered tasks, file paths, contracts, test examples, commands, delivery gates |
-| [Evaluation and demo](../docs/EVALUATION_AND_DEMO.md) | Scenario matrix, mutation tests, metrics, independent checks, demo script |
-| [Submission draft](../docs/SUBMISSION_DRAFT.md) | Track choice, honest project copy, pitch outline, submission checklist |
+| [Product specification](earlier-plan/superpowers/specs/2026-11-10-relayproof-design.md) | Users, complete workflow, features, priorities, UX, release requirements |
+| [Technical design](earlier-plan/TECHNICAL_DESIGN.md) | Architecture, protocols, data structures, algorithms, persistence, APIs, security |
+| [Implementation plan](earlier-plan/superpowers/plans/2026-11-10-relayproof.md) | Ordered tasks, file paths, contracts, test examples, commands, delivery gates |
+| [Evaluation and demo](earlier-plan/EVALUATION_AND_DEMO.md) | Scenario matrix, mutation tests, metrics, independent checks, demo script |
 | [Public project catalog](PROJECT_CATALOG.md) | All 46 matches from the documented GitHub query, plus inspected comparators |
 | [Evidence map](EVIDENCE_MAP.md) | Material claims, primary sources, limitations, confidence |
 | [Search log](SEARCH_LOG.md) | Exact searches, retrievals, failures, research boundaries |
